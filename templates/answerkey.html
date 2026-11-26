@@ -1,0 +1,60 @@
+
+{% extends "base.html" %}
+
+{% block title %}Answer Keys - QP Vault{% endblock %}
+
+{% block content %}
+
+<h2 class="mb-4">Answer Keys</h2>
+
+<div class="row">
+
+    {% for key in answer_keys %}
+
+    <div class="col-md-6 mb-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <h5 class="card-title">
+                    {{ key.subject_name }}
+                </h5>
+
+                <p>
+                    <strong>Subject Code:</strong>
+                    {{ key.subject_code }} <br>
+
+                    <strong>Exam:</strong>
+                    {{ key.exam_name }} <br>
+
+                    <strong>Exam Date:</strong>
+                    {{ key.exam_date }} <br>
+
+                    <strong>Set:</strong>
+                    {{ key.set_name }}
+                </p>
+
+                <span class="badge bg-success">
+                    Answer Key Available
+                </span>
+
+                <br>
+
+                <a href="{{ url_for('open_document', document_id=key.document_id) }}"
+                   class="btn btn-primary mt-3"
+                   target="_blank">
+                    Open Answer Key
+                </a>
+
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+
+    <p>No answer keys found.</p>
+
+    {% endfor %}
+
+</div>
+
+{% endblock %}

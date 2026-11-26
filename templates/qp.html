@@ -1,0 +1,53 @@
+
+{% extends "base.html" %}
+
+{% block title %}Question Papers - QP Vault{% endblock %}
+
+{% block content %}
+
+<h2 class="mb-4">Question Papers</h2>
+
+<div class="row">
+    {% for paper in papers %}
+
+    <div class="col-md-6 mb-3">
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <h5 class="card-title">
+                    {{ paper.subject_name }}
+                </h5>
+
+                <p class="card-text">
+                    <strong>Subject Code:</strong>
+                    {{ paper.subject_code }} <br>
+
+                    <strong>Exam:</strong>
+                    {{ paper.exam_name }} <br>
+
+                    <strong>Exam Date:</strong>
+                    {{ paper.exam_date }} <br>
+
+                    <strong>Set:</strong>
+                    {{ paper.set_name }}
+                </p>
+
+                <a href="{{ url_for('open_document', document_id=paper.document_id) }}"
+   class="btn btn-primary mt-3"
+   target="_blank">
+    <i class="bi bi-file-pdf"></i> Open Question Paper
+</a>
+
+
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+
+    <p>No question papers found.</p>
+
+    {% endfor %}
+</div>
+
+{% endblock %}

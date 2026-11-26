@@ -1,0 +1,64 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Upload Documents - QP Vault
+{% endblock %}
+
+{% block content %}
+
+<h2 class="mb-3">Upload Documents</h2>
+
+<p class="text-muted">
+    Add new question papers and answer keys to QP Vault.
+</p>
+
+<div class="card shadow-sm p-4">
+
+    <form>
+
+        <div class="mb-3">
+            <label class="form-label">Subject Name</label>
+            <input type="text" class="form-control"
+                   placeholder="Enter subject name">
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Subject Code</label>
+            <input type="text" class="form-control"
+                   placeholder="Enter subject code">
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Exam Name</label>
+            <select class="form-select">
+                <option>Select examination</option>
+                <option>CIA 1</option>
+                <option>CIA 2</option>
+                <option>Model Exam</option>
+                <option>Semester Exam</option>
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Document Type</label>
+            <select class="form-select">
+                <option>Question Paper</option>
+                <option>Answer Key</option>
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Upload PDF</label>
+            <input type="file" class="form-control" accept=".pdf">
+        </div>
+
+        <button type="button" class="btn btn-primary">
+            Upload Document
+        </button>
+
+    </form>
+
+</div>
+
+{% endblock %}

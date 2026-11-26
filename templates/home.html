@@ -1,0 +1,63 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Dashboard - QP Vault
+{% endblock %}
+
+{% block content %}
+
+<div class="p-5 mb-4 bg-light rounded-3 text-center">
+
+    <h1 class="display-4 fw-bold">
+        Welcome to QP Vault
+    </h1>
+
+    <p class="lead">
+        Your Question Paper and Answer Key Library.
+    </p>
+
+    <p>
+        Search, access and organise your academic question papers
+        and answer keys in one place.
+    </p>
+
+    <a href="/search" class="btn btn-primary btn-lg">
+        Search Papers
+    </a>
+
+</div>
+
+<div class="row g-4 mt-2">
+
+    <div class="col-md-3">
+        <div class="card shadow-sm text-center p-3">
+            <h5>Total Question Papers</h5>
+            <h2 class="text-primary">120</h2>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card shadow-sm text-center p-3">
+            <h5>Total Answer Keys</h5>
+            <h2 class="text-success">95</h2>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card shadow-sm text-center p-3">
+            <h5>Missing Question Papers</h5>
+            <h2 class="text-danger">10</h2>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card shadow-sm text-center p-3">
+            <h5>Missing Answer Keys</h5>
+            <h2 class="text-warning">15</h2>
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,145 @@
+
+import sqlite3
+import os
+
+# Location of our database file
+DB_PATH = os.path.join("database", "qp_vault.db")
+
+
+def get_db_connection():
+    connection = sqlite3.connect(DB_PATH)
+
+    # Allows us to access columns using their names
+    connection.row_factory = sqlite3.Row
+
+    # Enables foreign key relationships
+    connection.execute("PRAGMA foreign_keys = ON")
+
+    return connection
+
+def init_db():
+    connection = get_db_connection()
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS subjects (
+            subject_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_name TEXT NOT NULL,
+            subject_code TEXT NOT NULL UNIQUE,
+            semester INTEGER
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS exams (
+            exam_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id INTEGER NOT NULL,
+            exam_name TEXT NOT NULL,
+            exam_date TEXT,
+            set_name TEXT,
+            academic_year TEXT,
+            FOREIGN KEY (subject_id) REFERENCES subjects(subject_id)
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS documents (
+            document_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            exam_id INTEGER NOT NULL,
+            document_type TEXT NOT NULL
+                CHECK (document_type IN ('QP', 'ANSWER_KEY')),
+            file_path TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (exam_id) REFERENCES exams(exam_id)
+        )
+    """)
+
+    connection.commit()
+    connection.close()
+
+def add_subject(subject_name, subject_code, semester):
+    connection = get_db_connection()
+
+    connection.execute("""
+        INSERT INTO subjects (subject_name, subject_code, semester)
+        VALUES (?, ?, ?)
+    """, (subject_name, subject_code, semester))
+
+    connection.commit()
+    connection.close()
+
+def view_subjects():
+    connection = get_db_connection()
+
+    subjects = connection.execute(
+        "SELECT * FROM subjects"
+    ).fetchall()
+
+    print("Subjects stored in QP Vault:")
+
+    for subject in subjects:
+        print(dict(subject))
+
+    connection.close()
+
+def add_exam(subject_id, exam_name, exam_date, set_name, academic_year):
+    connection = get_db_connection()
+
+    connection.execute("""
+        INSERT INTO exams
+        (subject_id, exam_name, exam_date, set_name, academic_year)
+        VALUES (?, ?, ?, ?, ?)
+    """, (subject_id, exam_name, exam_date, set_name, academic_year))
+
+    connection.commit()
+    connection.close()
+def view_exams():
+    connection = get_db_connection()
+
+    exams = connection.execute("""
+        SELECT exams.*, subjects.subject_name
+        FROM exams
+        JOIN subjects
+        ON exams.subject_id = subjects.subject_id
+    """).fetchall()
+
+    print("Exams stored in QP Vault:")
+
+    for exam in exams:
+        print(dict(exam))
+
+    connection.close()   
+
+def add_document(exam_id, document_type, file_path):
+    connection = get_db_connection()
+
+    connection.execute("""
+        INSERT INTO documents
+        (exam_id, document_type, file_path)
+        VALUES (?, ?, ?)
+    """, (exam_id, document_type, file_path))
+
+    connection.commit()
+    connection.close()
+
+def view_documents():
+    connection = get_db_connection()
+
+    documents = connection.execute("""
+        SELECT * FROM documents
+    """).fetchall()
+
+    print("Documents stored in QP Vault:")
+
+    for document in documents:
+        print(dict(document))
+
+    connection.close()
+
+
+
+
+
+if __name__ == "__main__":
+    init_db()
+
