@@ -23,7 +23,50 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 @app.route("/")
 def home():
-    return render_template("home.html")
+
+    connection = get_db_connection()
+
+    total_qp = connection.execute("""
+        SELECT COUNT(*)
+        FROM documents
+        WHERE document_type = 'QP'
+    """).fetchone()[0]
+
+    total_answer_keys = connection.execute("""
+        SELECT COUNT(*)
+        FROM documents
+        WHERE document_type = 'ANSWER_KEY'
+    """).fetchone()[0]
+
+    missing_qp = connection.execute("""
+        SELECT COUNT(*)
+        FROM exams
+        WHERE exam_id NOT IN (
+            SELECT exam_id
+            FROM documents
+            WHERE document_type = 'QP'
+        )
+    """).fetchone()[0]
+
+    missing_answer_keys = connection.execute("""
+        SELECT COUNT(*)
+        FROM exams
+        WHERE exam_id NOT IN (
+            SELECT exam_id
+            FROM documents
+            WHERE document_type = 'ANSWER_KEY'
+        )
+    """).fetchone()[0]
+
+    connection.close()
+
+    return render_template(
+        "home.html",
+        total_qp=total_qp,
+        total_answer_keys=total_answer_keys,
+        missing_qp=missing_qp,
+        missing_answer_keys=missing_answer_keys
+    )
 
 
 @app.route("/qp")
