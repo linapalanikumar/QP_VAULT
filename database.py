@@ -140,6 +140,70 @@ def view_documents():
 
 
 
+
 if __name__ == "__main__":
     init_db()
 
+    connection = get_db_connection()
+
+    # Find the temporary test subject
+    subject = connection.execute(
+        "SELECT subject_id FROM subjects WHERE subject_code = ?",
+        ("TEST999",)
+    ).fetchone()
+
+    if subject:
+        subject_id = subject["subject_id"]
+
+        # Find temporary exam and its uploaded documents
+        exams = connection.execute(
+            "SELECT exam_id FROM exams WHERE subject_id = ?",
+            (subject_id,)
+        ).fetchall()
+
+        for exam in exams:
+            documents = connection.execute(
+                "SELECT file_path FROM documents WHERE exam_id = ?",
+                (exam["exam_id"],)
+            ).fetchall()
+
+            # Delete document records
+            connection.execute(
+                "DELETE FROM documents WHERE exam_id = ?",
+                (exam["exam_id"],)
+            )
+
+            # Delete temporary exam
+            connection.execute(
+                "DELETE FROM exams WHERE exam_id = ?",
+                (exam["exam_id"],)
+            )
+
+            # Delete uploaded PDF files
+            for document in documents:
+                filename = os.path.basename(
+                    document["file_path"].replace("\\", "/")
+                )
+
+                file_path = os.path.join(
+                    os.path.dirname(__file__),
+                    "uploads",
+                    filename
+                )
+
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+
+        # Delete temporary subject
+        connection.execute(
+            "DELETE FROM subjects WHERE subject_id = ?",
+            (subject_id,)
+        )
+
+        connection.commit()
+        print("Temporary test data cleaned successfully!")
+
+    else:
+        print("Temporary test subject not found.")
+
+    connection.close()

@@ -1,65 +1,114 @@
 
 {% extends "base.html" %}
 
-{% block title %}
-Reports - QP Vault
-{% endblock %}
+{% block title %}Reports - QP Vault{% endblock %}
 
 {% block content %}
 
-<h2 class="mb-3">Document Reports</h2>
+<div class="container mt-4">
 
-<p class="text-muted">
-    Track the availability of question papers and answer keys.
-</p>
+    <h2 class="mb-2">Document Status Reports</h2>
 
-<div class="card shadow-sm p-4">
+    <p class="text-muted">
+        Check which question papers and answer keys are available.
+    </p>
 
-    <h5>Document Status Overview</h5>
+    {% if reports %}
 
-    <div class="table-responsive">
+        {% for item in reports %}
 
-        <table class="table table-striped table-bordered mt-3">
+            <div class="card shadow-sm mb-3">
 
-            <thead class="table-dark">
-                <tr>
-                    <th>Subject</th>
-                    <th>Examination</th>
-                    <th>Question Paper</th>
-                    <th>Answer Key</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
+                <div class="card-body">
 
-            <tbody>
-                <tr>
-                    <td>Mathematics I</td>
-                    <td>CIA 1</td>
-                    <td>Available</td>
-                    <td>Available</td>
-                    <td class="text-success">Complete</td>
-                </tr>
+                    <h5>
+                        {{ item.subject_name }}
+                        ({{ item.subject_code }})
+                    </h5>
 
-                <tr>
-                    <td>Physics</td>
-                    <td>CIA 1</td>
-                    <td>Available</td>
-                    <td>Missing</td>
-                    <td class="text-danger">Missing Answer Key</td>
-                </tr>
+                    <p class="mb-1">
+                        <strong>Exam:</strong> {{ item.exam_name }}
+                    </p>
 
-                <tr>
-                    <td>Programming</td>
-                    <td>CIA 2</td>
-                    <td>Missing</td>
-                    <td>Available</td>
-                    <td class="text-warning">Missing QP</td>
-                </tr>
-            </tbody>
+                    <p class="mb-1">
+                        <strong>Date:</strong> {{ item.exam_date }}
+                    </p>
 
-        </table>
+                    <p class="mb-3">
+                        <strong>Set:</strong> {{ item.set_name }}
+                    </p>
 
-    </div>
+                    <div class="mb-2">
+
+                        <strong>Question Paper:</strong>
+
+                        {% if item.has_qp %}
+                            <span class="badge bg-success">
+                                Present
+                            </span>
+                        {% else %}
+                            <span class="badge bg-danger">
+                                Missing
+                            </span>
+                        {% endif %}
+
+                    </div>
+
+                    <div class="mb-3">
+
+                        <strong>Answer Key:</strong>
+
+                        {% if item.has_answer_key %}
+                            <span class="badge bg-success">
+                                Present
+                            </span>
+                        {% else %}
+                            <span class="badge bg-danger">
+                                Missing
+                            </span>
+                        {% endif %}
+
+                    </div>
+
+                    {% if item.has_qp and item.has_answer_key %}
+
+                        <span class="badge bg-success">
+                            Complete
+                        </span>
+
+                    {% elif item.has_qp %}
+
+                        <span class="badge bg-warning text-dark">
+                            Missing Answer Key
+                        </span>
+
+                    {% elif item.has_answer_key %}
+
+                        <span class="badge bg-warning text-dark">
+                            Missing Question Paper
+                        </span>
+
+                    {% else %}
+
+                        <span class="badge bg-danger">
+                            Both Documents Missing
+                        </span>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        {% endfor %}
+
+    {% else %}
+
+        <p class="text-muted">
+            No exam records found.
+        </p>
+
+    {% endif %}
 
 </div>
 

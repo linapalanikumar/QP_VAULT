@@ -1,63 +1,124 @@
 
 {% extends "base.html" %}
 
-{% block title %}
-Upload Documents - QP Vault
-{% endblock %}
+{% block title %}Upload - QP Vault{% endblock %}
 
 {% block content %}
 
-<h2 class="mb-3">Upload Documents</h2>
+<div class="container mt-4">
 
-<p class="text-muted">
-    Add new question papers and answer keys to QP Vault.
-</p>
+    <h2 class="mb-2">Upload Documents</h2>
 
-<div class="card shadow-sm p-4">
+    <p class="text-muted">
+        Upload question papers and answer keys.
+    </p>
 
-    <form>
+    <div class="card shadow-sm mt-4">
 
-        <div class="mb-3">
-            <label class="form-label">Subject Name</label>
-            <input type="text" class="form-control"
-                   placeholder="Enter subject name">
+        <div class="card-body">
+
+            <h5 class="mb-3">Document Upload Form</h5>
+
+            {% with messages = get_flashed_messages() %}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="alert alert-info">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST"
+                  action="{{ url_for('upload') }}"
+                  enctype="multipart/form-data">
+
+                <div class="mb-3">
+
+                    <label class="form-label">
+                        Select Exam
+                    </label>
+
+                    <select name="exam_id"
+                            class="form-select"
+                            required>
+
+                        <option value="">
+                            Choose an Exam
+                        </option>
+
+                        {% for exam in exams %}
+
+                            <option value="{{ exam.exam_id }}">
+                                {{ exam.exam_name }} -
+                                {{ exam.exam_date }}
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </div>
+
+                <div class="mb-3">
+
+                    <label class="form-label">
+                        Document Type
+                    </label>
+
+                    <select name="document_type"
+                            class="form-select"
+                            required>
+
+                        <option value="">
+                            Select Document Type
+                        </option>
+
+                        <option value="QP">
+                            Question Paper
+                        </option>
+
+                        <option value="ANSWER_KEY">
+                            Answer Key
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <div class="mb-4">
+
+                    <label class="form-label">
+                        Choose PDF File
+                    </label>
+
+                    <input type="file"
+                           name="file"
+                           class="form-control"
+                           accept=".pdf,application/pdf"
+                           required>
+
+                    <small class="text-muted">
+                        Only PDF files are allowed.
+                    </small>
+
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    Upload Document
+                </button>
+
+                <button type="reset"
+                        class="btn btn-secondary">
+                    Clear
+                </button>
+
+            </form>
+
         </div>
 
-        <div class="mb-3">
-            <label class="form-label">Subject Code</label>
-            <input type="text" class="form-control"
-                   placeholder="Enter subject code">
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Exam Name</label>
-            <select class="form-select">
-                <option>Select examination</option>
-                <option>CIA 1</option>
-                <option>CIA 2</option>
-                <option>Model Exam</option>
-                <option>Semester Exam</option>
-            </select>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Document Type</label>
-            <select class="form-select">
-                <option>Question Paper</option>
-                <option>Answer Key</option>
-            </select>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Upload PDF</label>
-            <input type="file" class="form-control" accept=".pdf">
-        </div>
-
-        <button type="button" class="btn btn-primary">
-            Upload Document
-        </button>
-
-    </form>
+    </div>
 
 </div>
 
