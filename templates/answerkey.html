@@ -40,10 +40,17 @@
                 <br>
 
                 <a href="{{ url_for('open_document', document_id=key.document_id) }}"
-                   class="btn btn-primary mt-3"
-                   target="_blank">
-                    Open Answer Key
-                </a>
+   class="btn btn-primary mt-3"
+   target="_blank">
+    Open Answer Key
+</a>
+
+<a href="{{ url_for('document_history',
+    exam_id=key.exam_id,
+    document_type='ANSWER_KEY') }}"
+   class="btn btn-outline-secondary mt-3">
+    <i class="bi bi-clock-history"></i> Version History
+</a>
 
             </div>
         </div>

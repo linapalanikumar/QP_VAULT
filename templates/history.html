@@ -1,0 +1,104 @@
+
+{% extends "base.html" %}
+
+{% block title %}Version History - QP Vault{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h2 class="mb-2">Version History</h2>
+
+    <p class="text-muted">
+        View all previously uploaded versions of this document.
+    </p>
+
+    {% if history %}
+
+    <div class="card shadow-sm mt-4">
+        <div class="card-body">
+
+            <h5 class="mb-3">
+                {{ history[0].subject_name }}
+                ({{ history[0].subject_code }})
+            </h5>
+
+            <p>
+                <strong>Exam:</strong>
+                {{ history[0].exam_name }}
+            </p>
+
+            <p>
+                <strong>Document Type:</strong>
+                {% if document_type == "QP" %}
+                    Question Paper
+                {% else %}
+                    Answer Key
+                {% endif %}
+            </p>
+
+            <div class="table-responsive">
+
+                <table class="table table-striped table-bordered">
+
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Version</th>
+                            <th>Uploaded Date</th>
+                            <th>Document</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for item in history %}
+
+                        <tr>
+                            <td>
+                                Version {{ item.version }}
+
+                                {% if loop.first %}
+                                    <span class="badge bg-success">
+                                        Latest
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ item.uploaded_at }}</td>
+
+                            <td>
+                                <a href="{{ url_for('open_document', document_id=item.document_id) }}"
+                                   class="btn btn-primary btn-sm"
+                                   target="_blank">
+                                    Open PDF
+                                </a>
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <a href="{{ url_for('question_papers') if document_type == 'QP' else url_for('answer_keys') }}"
+               class="btn btn-secondary mt-2">
+                Back
+            </a>
+
+        </div>
+    </div>
+
+    {% else %}
+
+        <div class="alert alert-warning">
+            No version history available.
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

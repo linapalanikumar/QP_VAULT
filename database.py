@@ -92,6 +92,8 @@ def view_subjects():
     connection.close()
 
 
+
+
 def add_exam(subject_id, exam_name, exam_date, set_name, academic_year):
     connection = get_db_connection()
 
@@ -126,14 +128,31 @@ def view_exams():
 def add_document(exam_id, document_type, file_path):
     connection = get_db_connection()
 
+    # Find the latest version
+    latest = connection.execute("""
+        SELECT MAX(version) AS latest_version
+        FROM documents
+        WHERE exam_id = ? AND document_type = ?
+    """, (exam_id, document_type)).fetchone()
+
+    # Calculate the next version
+    if latest["latest_version"] is None:
+        new_version = 1
+    else:
+        new_version = latest["latest_version"] + 1
+
+    # Save the new document
     connection.execute("""
         INSERT INTO documents
-        (exam_id, document_type, file_path)
-        VALUES (?, ?, ?)
-    """, (exam_id, document_type, file_path))
+        (exam_id, document_type, file_path, version)
+        VALUES (?, ?, ?, ?)
+    """, (exam_id, document_type, file_path, new_version))
 
     connection.commit()
     connection.close()
+
+    return new_version
+
 
 
 def view_documents():
