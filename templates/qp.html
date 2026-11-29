@@ -38,6 +38,12 @@
     <i class="bi bi-file-pdf"></i> Open Question Paper
 </a>
 
+<a href="{{ url_for('document_history',
+    exam_id=paper.exam_id,
+    document_type='QP') }}"
+   class="btn btn-outline-secondary mt-3">
+    <i class="bi bi-clock-history"></i> Version History
+</a>
 
             </div>
         </div>

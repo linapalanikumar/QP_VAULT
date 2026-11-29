@@ -21,19 +21,20 @@ app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 
+
 @app.route("/")
 def home():
 
     connection = get_db_connection()
 
     total_qp = connection.execute("""
-        SELECT COUNT(*)
+        SELECT COUNT(DISTINCT exam_id)
         FROM documents
         WHERE document_type = 'QP'
     """).fetchone()[0]
 
     total_answer_keys = connection.execute("""
-        SELECT COUNT(*)
+        SELECT COUNT(DISTINCT exam_id)
         FROM documents
         WHERE document_type = 'ANSWER_KEY'
     """).fetchone()[0]
@@ -41,20 +42,22 @@ def home():
     missing_qp = connection.execute("""
         SELECT COUNT(*)
         FROM exams
-        WHERE exam_id NOT IN (
-            SELECT exam_id
+        WHERE NOT EXISTS (
+            SELECT 1
             FROM documents
-            WHERE document_type = 'QP'
+            WHERE documents.exam_id = exams.exam_id
+            AND documents.document_type = 'QP'
         )
     """).fetchone()[0]
 
     missing_answer_keys = connection.execute("""
         SELECT COUNT(*)
         FROM exams
-        WHERE exam_id NOT IN (
-            SELECT exam_id
+        WHERE NOT EXISTS (
+            SELECT 1
             FROM documents
-            WHERE document_type = 'ANSWER_KEY'
+            WHERE documents.exam_id = exams.exam_id
+            AND documents.document_type = 'ANSWER_KEY'
         )
     """).fetchone()[0]
 
@@ -71,30 +74,141 @@ def home():
 
 @app.route("/qp")
 def question_papers():
+
     connection = get_db_connection()
 
     papers = connection.execute("""
         SELECT
             documents.document_id,
             documents.file_path,
+            documents.version,
+            documents.uploaded_at,
+            exams.exam_id,
             exams.exam_name,
             exams.exam_date,
             exams.set_name,
             subjects.subject_name,
             subjects.subject_code
+
         FROM documents
-        JOIN exams ON documents.exam_id = exams.exam_id
-        JOIN subjects ON exams.subject_id = subjects.subject_id
+
+        JOIN exams
+            ON documents.exam_id = exams.exam_id
+
+        JOIN subjects
+            ON exams.subject_id = subjects.subject_id
+
         WHERE documents.document_type = 'QP'
+
+        AND documents.version = (
+            SELECT MAX(d2.version)
+            FROM documents d2
+            WHERE d2.exam_id = documents.exam_id
+            AND d2.document_type = 'QP'
+        )
+
+        ORDER BY exams.exam_date DESC
+
     """).fetchall()
 
     connection.close()
 
-    return render_template("qp.html", papers=papers)
+    return render_template(
+        "qp.html",
+        papers=papers
+    )
+@app.route("/answer-keys")
+def answer_keys():
 
+    connection = get_db_connection()
 
+    answer_keys = connection.execute("""
+        SELECT
+            documents.document_id,
+            documents.file_path,
+            documents.version,
+            documents.uploaded_at,
+            exams.exam_id,
+            exams.exam_name,
+            exams.exam_date,
+            exams.set_name,
+            subjects.subject_name,
+            subjects.subject_code
+
+        FROM documents
+
+        JOIN exams
+            ON documents.exam_id = exams.exam_id
+
+        JOIN subjects
+            ON exams.subject_id = subjects.subject_id
+
+        WHERE documents.document_type = 'ANSWER_KEY'
+
+        AND documents.version = (
+            SELECT MAX(d2.version)
+            FROM documents d2
+            WHERE d2.exam_id = documents.exam_id
+            AND d2.document_type = 'ANSWER_KEY'
+        )
+
+        ORDER BY exams.exam_date DESC
+
+    """).fetchall()
+
+    connection.close()
+
+    return render_template(
+        "answerkey.html",
+        answer_keys=answer_keys
+    )
+@app.route("/history/<int:exam_id>/<document_type>")
+def document_history(exam_id, document_type):
+
+    if document_type not in ["QP", "ANSWER_KEY"]:
+        abort(404)
+
+    connection = get_db_connection()
+
+    history = connection.execute("""
+        SELECT
+            documents.document_id,
+            documents.version,
+            documents.file_path,
+            documents.uploaded_at,
+            exams.exam_name,
+            exams.exam_date,
+            subjects.subject_name,
+            subjects.subject_code
+
+        FROM documents
+
+        JOIN exams
+            ON documents.exam_id = exams.exam_id
+
+        JOIN subjects
+            ON exams.subject_id = subjects.subject_id
+
+        WHERE documents.exam_id = ?
+        AND documents.document_type = ?
+
+        ORDER BY documents.version DESC
+
+    """, (exam_id, document_type)).fetchall()
+
+    connection.close()
+
+    if not history:
+        abort(404)
+
+    return render_template(
+        "history.html",
+        history=history,
+        document_type=document_type
+    )
 @app.route("/document/<int:document_id>")
 def open_document(document_id):
+
     connection = get_db_connection()
 
     document = connection.execute(
@@ -110,40 +224,11 @@ def open_document(document_id):
     filename = document["file_path"].replace("\\", "/").split("/")[-1]
 
     upload_folder = os.path.join(app.root_path, "uploads")
-    file_location = os.path.join(upload_folder, filename)
 
-    if not os.path.isfile(file_location):
+    if not os.path.isfile(os.path.join(upload_folder, filename)):
         abort(404)
 
     return send_from_directory(upload_folder, filename)
-
-
-@app.route("/answer-keys")
-def answer_keys():
-    connection = get_db_connection()
-
-    answer_keys = connection.execute("""
-        SELECT
-            documents.document_id,
-            documents.file_path,
-            exams.exam_name,
-            exams.exam_date,
-            exams.set_name,
-            subjects.subject_name,
-            subjects.subject_code
-        FROM documents
-        JOIN exams ON documents.exam_id = exams.exam_id
-        JOIN subjects ON exams.subject_id = subjects.subject_id
-        WHERE documents.document_type = 'ANSWER_KEY'
-    """).fetchall()
-    
-
-    connection.close()
-
-    return render_template(
-        "answerkey.html",
-        answer_keys=answer_keys
-    )
 
 
 
@@ -152,6 +237,7 @@ def answer_keys():
 
 @app.route("/search")
 def search():
+
     connection = get_db_connection()
 
     # Read the values selected by the user
@@ -162,7 +248,7 @@ def search():
     set_name = request.args.get("set_name", "")
     keyword = request.args.get("keyword", "").strip()
 
-    # Build the search conditions
+    # Build search conditions
     conditions = []
     values = []
 
@@ -195,16 +281,18 @@ def search():
                 OR exams.set_name LIKE ?
             )
         """)
+
         search_value = "%" + keyword + "%"
         values.extend([search_value] * 4)
 
-    # Create the SQL query
+    # Get only the latest version of each document type
     sql = """
         SELECT
             documents.document_id,
             documents.document_type,
             documents.file_path,
             documents.version,
+            exams.exam_id,
             exams.exam_name,
             exams.exam_date,
             exams.set_name,
@@ -212,39 +300,62 @@ def search():
             subjects.subject_name,
             subjects.subject_code,
             subjects.semester
+
         FROM documents
-        JOIN exams ON documents.exam_id = exams.exam_id
-        JOIN subjects ON exams.subject_id = subjects.subject_id
+
+        JOIN exams
+            ON documents.exam_id = exams.exam_id
+
+        JOIN subjects
+            ON exams.subject_id = subjects.subject_id
+
+        WHERE documents.version = (
+            SELECT MAX(d2.version)
+            FROM documents d2
+            WHERE d2.exam_id = documents.exam_id
+            AND d2.document_type = documents.document_type
+        )
     """
 
     if conditions:
-        sql += " WHERE " + " AND ".join(conditions)
+        sql += " AND " + " AND ".join(conditions)
 
     sql += " ORDER BY subjects.subject_name, exams.exam_date"
 
     results = connection.execute(sql, values).fetchall()
 
-    # Load dropdown options
+    # Load subject dropdown options
     subjects = connection.execute("""
         SELECT subject_id, subject_name, subject_code
         FROM subjects
         ORDER BY subject_name
     """).fetchall()
 
+    # Load semester options
     semesters = connection.execute("""
-        SELECT DISTINCT semester FROM subjects ORDER BY semester
+        SELECT DISTINCT semester
+        FROM subjects
+        ORDER BY semester
     """).fetchall()
 
+    # Load exam options
     exams = connection.execute("""
-        SELECT DISTINCT exam_name FROM exams ORDER BY exam_name
+        SELECT DISTINCT exam_name
+        FROM exams
+        ORDER BY exam_name
     """).fetchall()
 
+    # Load academic year options
     academic_years = connection.execute("""
-        SELECT DISTINCT academic_year FROM exams ORDER BY academic_year
+        SELECT DISTINCT academic_year
+        FROM exams
+        ORDER BY academic_year
     """).fetchall()
 
+    # Load set options
     sets = connection.execute("""
-        SELECT DISTINCT set_name FROM exams
+        SELECT DISTINCT set_name
+        FROM exams
         WHERE set_name IS NOT NULL
         ORDER BY set_name
     """).fetchall()
@@ -338,20 +449,8 @@ def upload():
             flash("Invalid PDF file.")
             return redirect(url_for("upload"))
 
-        # Prevent duplicate documents
-        connection = get_db_connection()
-
-        existing_document = connection.execute("""
-            SELECT document_id
-            FROM documents
-            WHERE exam_id = ? AND document_type = ?
-        """, (int(exam_id), document_type)).fetchone()
-
-        connection.close()
-
-        if existing_document:
-            flash("This document already exists for the selected exam.")
-            return redirect(url_for("upload"))
+        
+        
 
         # Create a safe, unique filename
         filename = secure_filename(file.filename)
@@ -370,14 +469,15 @@ def upload():
         # Save PDF and database record
         try:
             file.save(file_path)
-
-            add_document(
-                int(exam_id),
-                document_type,
-                "uploads/" + unique_filename
+            new_version = add_document(
+              int(exam_id),
+              document_type,
+              "uploads/" + unique_filename
             )
+            flash(f"Version {new_version} uploaded successfully!")
+            
 
-            flash("Document uploaded successfully!")
+            
 
         except Exception as e:
 
