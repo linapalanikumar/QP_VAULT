@@ -448,28 +448,11 @@ def reports():
         reports=reports
     )
 
-
-
 if __name__ == "__main__":
     init_db()
+    app.run(debug=True)
 
-    connection = get_db_connection()
 
-    existing = connection.execute("""
-        SELECT document_id FROM documents
-        WHERE exam_id = ? AND document_type = ?
-    """, (1, "ANSWER_KEY")).fetchone()
 
-    connection.close()
-
-    if existing is None:
-        add_document(
-            1,
-            "ANSWER_KEY",
-            "uploads/MA101_CIA1_ANSWER_KEY.pdf"
-        )
-        print("Answer Key added successfully!")
-    else:
-        print("Answer Key already exists. No duplicate added.")
 
     app.run(debug=True)

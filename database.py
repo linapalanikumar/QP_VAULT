@@ -1,21 +1,28 @@
-
 import sqlite3
 import os
 
-# Location of our database file
-DB_PATH = os.path.join("database", "qp_vault.db")
+# Get the folder where database.py is located
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Create database folder automatically if it doesn't exist
+DATABASE_DIR = os.path.join(BASE_DIR, "database")
+os.makedirs(DATABASE_DIR, exist_ok=True)
+
+# Location of database file
+DB_PATH = os.path.join(DATABASE_DIR, "qp_vault.db")
 
 
 def get_db_connection():
     connection = sqlite3.connect(DB_PATH)
 
-    # Allows us to access columns using their names
+    # Allows access to columns using their names
     connection.row_factory = sqlite3.Row
 
     # Enables foreign key relationships
     connection.execute("PRAGMA foreign_keys = ON")
 
     return connection
+
 
 def init_db():
     connection = get_db_connection()
@@ -57,6 +64,7 @@ def init_db():
     connection.commit()
     connection.close()
 
+
 def add_subject(subject_name, subject_code, semester):
     connection = get_db_connection()
 
@@ -67,6 +75,7 @@ def add_subject(subject_name, subject_code, semester):
 
     connection.commit()
     connection.close()
+
 
 def view_subjects():
     connection = get_db_connection()
@@ -82,6 +91,7 @@ def view_subjects():
 
     connection.close()
 
+
 def add_exam(subject_id, exam_name, exam_date, set_name, academic_year):
     connection = get_db_connection()
 
@@ -93,6 +103,8 @@ def add_exam(subject_id, exam_name, exam_date, set_name, academic_year):
 
     connection.commit()
     connection.close()
+
+
 def view_exams():
     connection = get_db_connection()
 
@@ -108,7 +120,8 @@ def view_exams():
     for exam in exams:
         print(dict(exam))
 
-    connection.close()   
+    connection.close()
+
 
 def add_document(exam_id, document_type, file_path):
     connection = get_db_connection()
@@ -121,6 +134,7 @@ def add_document(exam_id, document_type, file_path):
 
     connection.commit()
     connection.close()
+
 
 def view_documents():
     connection = get_db_connection()
@@ -137,10 +151,6 @@ def view_documents():
     connection.close()
 
 
-
-
-
-
 if __name__ == "__main__":
     init_db()
 
@@ -155,7 +165,7 @@ if __name__ == "__main__":
     if subject:
         subject_id = subject["subject_id"]
 
-        # Find temporary exam and its uploaded documents
+        # Find temporary exams
         exams = connection.execute(
             "SELECT exam_id FROM exams WHERE subject_id = ?",
             (subject_id,)
@@ -186,7 +196,7 @@ if __name__ == "__main__":
                 )
 
                 file_path = os.path.join(
-                    os.path.dirname(__file__),
+                    BASE_DIR,
                     "uploads",
                     filename
                 )
