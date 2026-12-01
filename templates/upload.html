@@ -49,10 +49,9 @@
 
                         {% for exam in exams %}
 
-                            <option value="{{ exam.exam_id }}">
-                                {{ exam.exam_name }} -
-                                {{ exam.exam_date }}
-                            </option>
+                           <option value="{{ exam['exam_id'] }}">
+    {{ exam['subject_name'] }} - {{ exam['exam_name'] }} - {{ exam['exam_date'] }}
+</option>
 
                         {% endfor %}
 

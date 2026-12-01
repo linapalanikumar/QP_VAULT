@@ -1,6 +1,7 @@
 import sqlite3
 import os
 
+
 # Get the folder where database.py is located
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -10,7 +11,6 @@ os.makedirs(DATABASE_DIR, exist_ok=True)
 
 # Location of database file
 DB_PATH = os.path.join(DATABASE_DIR, "qp_vault.db")
-
 
 def get_db_connection():
     connection = sqlite3.connect(DB_PATH)

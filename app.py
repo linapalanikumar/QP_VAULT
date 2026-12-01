@@ -393,10 +393,11 @@ def upload():
     """).fetchall()
 
     exams = connection.execute("""
-        SELECT exam_id, exam_name, exam_date, subject_id
-        FROM exams
-        ORDER BY exam_date DESC
-    """).fetchall()
+    SELECT exams.*, subjects.subject_name
+    FROM exams
+    JOIN subjects ON exams.subject_id = subjects.subject_id
+    ORDER BY exams.exam_date
+""").fetchall()
 
     connection.close()
 
