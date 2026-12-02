@@ -1,0 +1,99 @@
+﻿{% extends "base.html" %}
+
+{% block title %}My Drive - QP Vault{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+        <h1 class="h2 mb-1">My Drive</h1>
+        <p class="text-muted mb-0">Upload files, find them later, and download a copy when you need it.</p>
+    </div>
+    <div class="text-muted small">
+        {{ total_files }} file{{ '' if total_files == 1 else 's' }} stored
+        {% if total_bytes < 1024 * 1024 %}
+            ┬╖ {{ "%.1f"|format(total_bytes / 1024) }} KB shown
+        {% else %}
+            ┬╖ {{ "%.1f"|format(total_bytes / (1024 * 1024)) }} MB shown
+        {% endif %}
+    </div>
+</div>
+
+{% with messages = get_flashed_messages() %}
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-info" role="status">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <section class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5">Add a file</h2>
+                <p class="small text-muted">Files up to 20 MB are supported. Your original filename is shown in the list.</p>
+                <form method="post" action="{{ url_for('drive_upload') }}" enctype="multipart/form-data">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <label for="drive-file" class="form-label">Choose a file</label>
+                    <input id="drive-file" class="form-control mb-3" type="file" name="file" required>
+                    <button class="btn btn-primary" type="submit">Upload to My Drive</button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-8">
+        <section class="card shadow-sm">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                    <h2 class="h5 mb-0">Your files</h2>
+                    <form class="d-flex gap-2" method="get" action="{{ url_for('drive') }}" role="search">
+                        <label class="visually-hidden" for="drive-search">Search file names</label>
+                        <input id="drive-search" class="form-control" type="search" name="keyword" value="{{ keyword }}" placeholder="Search file names">
+                        <button class="btn btn-outline-primary" type="submit">Search</button>
+                    </form>
+                </div>
+
+                {% if files %}
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">File</th>
+                                    <th scope="col">Size</th>
+                                    <th scope="col">Uploaded</th>
+                                    <th scope="col"><span class="visually-hidden">Action</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for file in files %}
+                                    <tr>
+                                        <td class="text-break">{{ file.original_filename }}</td>
+                                        <td class="text-nowrap">
+                                            {% if file.file_size < 1024 * 1024 %}
+                                                {{ "%.1f"|format(file.file_size / 1024) }} KB
+                                            {% else %}
+                                                {{ "%.1f"|format(file.file_size / (1024 * 1024)) }} MB
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-nowrap">{{ file.uploaded_at }}</td>
+                                        <td class="text-end">
+                                            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('drive_download', file_id=file.file_id) }}">Download</a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% elif keyword %}
+                    <p class="text-muted mb-0">No files match ΓÇ£{{ keyword }}ΓÇ¥. Try another name.</p>
+                {% else %}
+                    <p class="text-muted mb-0">No files yet. Choose a file and upload it to get started.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+
+<p class="small text-muted mt-4">This first version stores files on this computer in <code>uploads/drive</code> and keeps their details in the local SQLite database.</p>
+{% endblock %}

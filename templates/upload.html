@@ -40,9 +40,11 @@
                 {% endwith %}
 
                 <form method="POST"
-                      action="{{ url_for('upload') }}"
-                      enctype="multipart/form-data"
-                      id="uploadForm">
+      action="{{ url_for('upload') }}"
+      enctype="multipart/form-data"
+      id="uploadForm">
+
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 
                     <div class="mb-3">
                         <label for="exam_id" class="form-label">Select Exam</label>

@@ -1,26 +1,111 @@
 
 import os
-from flask import Flask, render_template, send_from_directory, abort, request, redirect, url_for, flash
-from database import init_db, get_db_connection, add_document
+import hmac
+import io
+import secrets
+
+from dotenv import load_dotenv
+load_dotenv()
+
+from flask import (
+    Flask, render_template, send_from_directory, send_file,
+    abort, request, redirect, url_for, flash, session
+)
+from database import (
+    init_db, get_db_connection, add_document, DATABASE_URL,
+    add_stored_file, list_stored_files, get_stored_file, count_stored_files
+)
+from cloud_storage import CLOUD_STORAGE_ENABLED, save_object, read_object
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from uuid import uuid4
 
+
+CLOUD_MODE = bool(DATABASE_URL)
+APP_ENV = os.environ.get("APP_ENV", "").lower()
+FLASK_ADMIN_PASSWORD = os.environ.get("FLASK_ADMIN_PASSWORD", "")
+FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
+
+if APP_ENV == "production" and not CLOUD_MODE:
+    raise RuntimeError("DATABASE_URL is required in production.")
+
+if DATABASE_URL and not CLOUD_STORAGE_ENABLED:
+    raise RuntimeError("Supabase storage credentials are required.")
+
+if CLOUD_STORAGE_ENABLED and not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is required for cloud storage.")
+
+if CLOUD_MODE and not FLASK_SECRET_KEY:
+    raise RuntimeError("Set FLASK_SECRET_KEY in your .env file.")
+
+if CLOUD_MODE and len(FLASK_ADMIN_PASSWORD) < 16:
+    raise RuntimeError("FLASK_ADMIN_PASSWORD must contain at least 16 characters.")
+
+
 app = Flask(__name__)
+app.secret_key = FLASK_SECRET_KEY or secrets.token_hex(32)
+
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = APP_ENV == "production"
+
+UPLOAD_FOLDER = os.path.join(app.root_path, "uploads")
+app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+
+@app.context_processor
+def inject_security_values():
+    return {
+        "csrf_token": lambda: session.setdefault("_csrf_token", secrets.token_hex(32)),
+        "cloud_mode": CLOUD_MODE
+    }
+
+
+@app.before_request
+def protect_requests():
+    if request.method == "POST":
+        token = session.get("_csrf_token", "")
+        submitted_token = request.form.get("_csrf_token", "")
+
+        if not token or not hmac.compare_digest(token, submitted_token):
+            abort(400)
+
+    if CLOUD_MODE and request.endpoint not in ("login", "static"):
+        if not session.get("cloud_authenticated"):
+            return redirect(url_for("login"))
+
+
 @app.errorhandler(RequestEntityTooLarge)
 def handle_large_file(error):
     flash("File is too large! Maximum allowed size is 20 MB.")
     return redirect(url_for("upload"))
-app.secret_key = "qp_vault_secret_key"
 
-UPLOAD_FOLDER = os.path.join(app.root_path, "uploads")
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not CLOUD_MODE:
+        return redirect(url_for("home"))
 
-app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
-app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+    if request.method == "POST":
+        password = request.form.get("password", "")
 
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+        if hmac.compare_digest(password, FLASK_ADMIN_PASSWORD):
+            session.clear()
+            session["cloud_authenticated"] = True
+            flash("Welcome to QP Vault!")
+            return redirect(url_for("home"))
+
+        flash("Incorrect password. Please try again.")
+
+    return render_template("login.html")
 
 
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    flash("You have been logged out.")
+    return redirect(url_for("login"))
 
 @app.route("/")
 def home():
@@ -28,19 +113,19 @@ def home():
     connection = get_db_connection()
 
     total_qp = connection.execute("""
-        SELECT COUNT(DISTINCT exam_id)
+        SELECT COUNT(DISTINCT exam_id) AS total
         FROM documents
         WHERE document_type = 'QP'
-    """).fetchone()[0]
+    """).fetchone()["total"]
 
     total_answer_keys = connection.execute("""
-        SELECT COUNT(DISTINCT exam_id)
+        SELECT COUNT(DISTINCT exam_id) AS total
         FROM documents
         WHERE document_type = 'ANSWER_KEY'
-    """).fetchone()[0]
+    """).fetchone()["total"]
 
     missing_qp = connection.execute("""
-        SELECT COUNT(*)
+        SELECT COUNT(*) AS total
         FROM exams
         WHERE NOT EXISTS (
             SELECT 1
@@ -48,10 +133,10 @@ def home():
             WHERE documents.exam_id = exams.exam_id
             AND documents.document_type = 'QP'
         )
-    """).fetchone()[0]
+    """).fetchone()["total"]
 
     missing_answer_keys = connection.execute("""
-        SELECT COUNT(*)
+        SELECT COUNT(*) AS total
         FROM exams
         WHERE NOT EXISTS (
             SELECT 1
@@ -59,7 +144,7 @@ def home():
             WHERE documents.exam_id = exams.exam_id
             AND documents.document_type = 'ANSWER_KEY'
         )
-    """).fetchone()[0]
+    """).fetchone()["total"]
 
     connection.close()
 
@@ -71,7 +156,82 @@ def home():
         missing_answer_keys=missing_answer_keys
     )
 
+@app.route("/drive")
+def drive():
+    keyword = request.args.get("keyword", "").strip()
+    files = list_stored_files(keyword)
+    total_files = count_stored_files()
+    total_bytes = sum(item["file_size"] for item in files)
 
+    return render_template(
+        "drive.html",
+        files=files,
+        keyword=keyword,
+        total_files=total_files,
+        total_bytes=total_bytes,
+    )
+
+
+@app.route("/drive/upload", methods=["POST"])
+def drive_upload():
+    file = request.files.get("file")
+
+    if file is None or not file.filename:
+        flash("Choose a file before uploading.")
+        return redirect(url_for("drive"))
+
+    original_filename = secure_filename(file.filename)
+
+    if not original_filename:
+        flash("Invalid filename. Please rename the file.")
+        return redirect(url_for("drive"))
+
+    extension = os.path.splitext(original_filename)[1].lower()
+    stored_filename = f"{uuid4().hex}{extension}"
+    object_key = f"drive/{stored_filename}"
+
+    try:
+        file.stream.seek(0, os.SEEK_END)
+        file_size = file.stream.tell()
+        file.stream.seek(0)
+
+        save_object(object_key, file.stream, file.mimetype)
+
+        add_stored_file(
+            original_filename,
+            object_key,
+            file.mimetype or "application/octet-stream",
+            file_size,
+        )
+
+    except Exception:
+        app.logger.exception("My Drive upload failed")
+        flash("Upload failed. Please try again.")
+        return redirect(url_for("drive"))
+
+    flash("File uploaded to My Drive.")
+    return redirect(url_for("drive"))
+
+
+@app.route("/drive/download/<int:file_id>")
+def drive_download(file_id):
+    stored_file = get_stored_file(file_id)
+
+    if stored_file is None:
+        abort(404)
+
+    stored_filename = stored_file["stored_filename"]
+    file_bytes = read_object(stored_filename)
+
+    if file_bytes is None:
+        abort(404)
+
+    return send_file(
+        io.BytesIO(file_bytes),
+        mimetype=stored_file["content_type"] or "application/octet-stream",
+        as_attachment=True,
+        download_name=stored_file["original_filename"],
+    )
 @app.route("/qp")
 def question_papers():
 
@@ -221,15 +381,20 @@ def open_document(document_id):
     if document is None:
         abort(404)
 
-    filename = document["file_path"].replace("\\", "/").split("/")[-1]
+    stored_path = document["file_path"].replace("\\", "/")
+    filename = stored_path.split("/")[-1]
 
-    upload_folder = os.path.join(app.root_path, "uploads")
+    file_bytes = read_object(stored_path)
 
-    if not os.path.isfile(os.path.join(upload_folder, filename)):
+    if file_bytes is None:
         abort(404)
 
-    return send_from_directory(upload_folder, filename)
-
+    return send_file(
+        io.BytesIO(file_bytes),
+        mimetype="application/pdf",
+        download_name=filename,
+        as_attachment=False
+    )
 
 
 
@@ -240,12 +405,12 @@ def search():
 
     connection = get_db_connection()
 
-    # Read the values selected by the user
-    subject = request.args.get("subject", "")
-    semester = request.args.get("semester", "")
-    exam = request.args.get("exam", "")
-    academic_year = request.args.get("academic_year", "")
-    set_name = request.args.get("set_name", "")
+    # Read selected filter values
+    subject = request.args.get("subject", "").strip()
+    semester = request.args.get("semester", "").strip()
+    exam = request.args.get("exam", "").strip()
+    academic_year = request.args.get("academic_year", "").strip()
+    set_name = request.args.get("set_name", "").strip()
     keyword = request.args.get("keyword", "").strip()
 
     # Build search conditions
@@ -253,12 +418,20 @@ def search():
     values = []
 
     if subject:
-        conditions.append("subjects.subject_id = ?")
-        values.append(subject)
+        try:
+            subject = int(subject)
+            conditions.append("subjects.subject_id = ?")
+            values.append(subject)
+        except ValueError:
+            subject = ""
 
     if semester:
-        conditions.append("subjects.semester = ?")
-        values.append(semester)
+        try:
+            semester = int(semester)
+            conditions.append("subjects.semester = ?")
+            values.append(semester)
+        except ValueError:
+            semester = ""
 
     if exam:
         conditions.append("exams.exam_name = ?")
@@ -378,9 +551,6 @@ def search():
 
 
 
-
-
-
 @app.route("/upload", methods=["GET", "POST"])
 def upload():
 
@@ -393,11 +563,11 @@ def upload():
     """).fetchall()
 
     exams = connection.execute("""
-    SELECT exams.*, subjects.subject_name
-    FROM exams
-    JOIN subjects ON exams.subject_id = subjects.subject_id
-    ORDER BY exams.exam_date
-""").fetchall()
+        SELECT exams.*, subjects.subject_name
+        FROM exams
+        JOIN subjects ON exams.subject_id = subjects.subject_id
+        ORDER BY exams.exam_date
+    """).fetchall()
 
     connection.close()
 
@@ -407,17 +577,14 @@ def upload():
         document_type = request.form.get("document_type")
         file = request.files.get("file")
 
-        # Check required fields
         if not exam_id or not document_type or not file:
             flash("Please fill in all fields.")
             return redirect(url_for("upload"))
 
-        # Check document type
         if document_type not in ["QP", "ANSWER_KEY"]:
             flash("Invalid document type.")
             return redirect(url_for("upload"))
 
-        # Check exam ID
         connection = get_db_connection()
 
         exam = connection.execute(
@@ -431,17 +598,14 @@ def upload():
             flash("Please select a valid exam.")
             return redirect(url_for("upload"))
 
-        # Check whether a file was selected
-        if file.filename == "":
+        if not file.filename:
             flash("Please select a PDF file.")
             return redirect(url_for("upload"))
 
-        # Check PDF extension
         if not file.filename.lower().endswith(".pdf"):
             flash("Only PDF files are allowed.")
             return redirect(url_for("upload"))
 
-        # Check actual PDF signature
         file.stream.seek(0)
         file_signature = file.stream.read(5)
         file.stream.seek(0)
@@ -450,48 +614,36 @@ def upload():
             flash("Invalid PDF file.")
             return redirect(url_for("upload"))
 
-        
-        
-
-        # Create a safe, unique filename
         filename = secure_filename(file.filename)
 
         if not filename:
             flash("Invalid filename.")
             return redirect(url_for("upload"))
 
-        unique_filename = str(uuid4()) + "_" + filename
+        unique_filename = f"{uuid4().hex}_{filename}"
+        object_key = f"documents/{unique_filename}"
 
-        file_path = os.path.join(
-            app.config["UPLOAD_FOLDER"],
-            unique_filename
-        )
-
-        # Save PDF and database record
         try:
-            file.save(file_path)
-            new_version = add_document(
-              int(exam_id),
-              document_type,
-              "uploads/" + unique_filename
+            save_object(
+                object_key,
+                file.stream,
+                "application/pdf"
             )
+
+            new_version = add_document(
+                int(exam_id),
+                document_type,
+                object_key
+            )
+
             flash(f"Version {new_version} uploaded successfully!")
-            
 
-            
-
-        except Exception as e:
-
-            if os.path.exists(file_path):
-                os.remove(file_path)
-
-            print("Upload error:", e)
-
+        except Exception:
+            app.logger.exception("Document upload failed")
             flash("Upload failed. Please try again.")
 
         return redirect(url_for("upload"))
 
-    # Display upload page (GET request)
     return render_template(
         "upload.html",
         subjects=subjects,
@@ -503,6 +655,7 @@ def upload():
 
 @app.route("/reports")
 def reports():
+
     connection = get_db_connection()
 
     reports = connection.execute("""
@@ -537,9 +690,17 @@ def reports():
         LEFT JOIN documents
             ON exams.exam_id = documents.exam_id
 
-        GROUP BY exams.exam_id
+        GROUP BY
+            exams.exam_id,
+            exams.exam_name,
+            exams.exam_date,
+            exams.set_name,
+            exams.academic_year,
+            subjects.subject_name,
+            subjects.subject_code
 
         ORDER BY subjects.subject_name, exams.exam_date
+
     """).fetchall()
 
     connection.close()
@@ -548,12 +709,8 @@ def reports():
         "reports.html",
         reports=reports
     )
+# Initialize database when application starts
+init_db()
 
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0", port=5000, debug=False)
-
-
-
-
-    

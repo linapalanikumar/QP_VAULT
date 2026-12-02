@@ -59,13 +59,25 @@
                 <a class="side-link {% if ep == 'reports' %}active{% endif %}" href="{{ url_for('reports') }}">
                     <i class="bi bi-bar-chart-line"></i><span>Reports</span>
                 </a>
+                <a class="side-link {% if ep == 'drive' %}active{% endif %}" href="{{ url_for('drive') }}">
+    <i class="bi bi-cloud"></i><span>My Drive</span>
+</a>
 
             </nav>
 
-            <div class="sidebar-footer">
-                <i class="bi bi-shield-lock"></i>
-                <span>Question papers &amp; answer keys, organised.</span>
-            </div>
+           <div class="sidebar-footer">
+    <i class="bi bi-shield-lock"></i>
+    <span>Question papers &amp; answer keys, organised.</span>
+
+    {% if cloud_mode %}
+    <form method="POST" action="{{ url_for('logout') }}" class="mt-3">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-outline-light btn-sm w-100">
+            <i class="bi bi-box-arrow-right"></i> Logout
+        </button>
+    </form>
+    {% endif %}
+</div>
         </aside>
 
         <div class="sidebar-overlay" id="sidebarOverlay"></div>
