@@ -30,28 +30,36 @@ Dashboard - QP Vault
 
 <div class="row g-4 mt-2">
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-lg-4">
         <div class="card shadow-sm text-center p-3">
             <h5>Total Question Papers</h5>
             <h2 class="text-primary">{{ total_qp }}</h2>
         </div>
     </div>
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-lg-4">
         <div class="card shadow-sm text-center p-3">
             <h5>Total Answer Keys</h5>
             <h2 class="text-success">{{ total_answer_keys }}</h2>
         </div>
     </div>
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-lg-4">
+        <div class="card shadow-sm text-center p-3">
+            <h5>My Drive Files</h5>
+            <h2 class="text-info">{{ total_drive_files }}</h2>
+            <a href="{{ url_for('drive') }}" class="btn btn-outline-info btn-sm">Open My Drive</a>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-4">
         <div class="card shadow-sm text-center p-3">
             <h5>Missing Question Papers</h5>
             <h2 class="text-danger">{{ missing_qp }}</h2>
         </div>
     </div>
 
-    <div class="col-md-3">
+    <div class="col-sm-6 col-lg-4">
         <div class="card shadow-sm text-center p-3">
             <h5>Missing Answer Keys</h5>
             <h2 class="text-warning">{{ missing_answer_keys }}</h2>

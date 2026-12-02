@@ -27,7 +27,14 @@
                 <a class="nav-link" href="/answer-keys">Answer Keys</a>
                 <a class="nav-link" href="/search">Search</a>
                 <a class="nav-link" href="/upload">Upload</a>
+                <a class="nav-link" href="/drive">My Drive</a>
                 <a class="nav-link" href="/reports">Reports</a>
+                {% if cloud_mode %}
+                    <form class="d-flex ms-lg-2" method="post" action="{{ url_for('logout') }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <button class="btn btn-sm btn-outline-light" type="submit">Sign out</button>
+                    </form>
+                {% endif %}
             </div>
 
         </div>
