@@ -1,115 +1,142 @@
-
 {% extends "base.html" %}
 
 {% block title %}Reports - QP Vault{% endblock %}
 
 {% block content %}
 
-<div class="container mt-4">
-
-    <h2 class="mb-2">Document Status Reports</h2>
-
-    <p class="text-muted">
-        Check which question papers and answer keys are available.
-    </p>
-
-    {% if reports %}
-
-        {% for item in reports %}
-
-            <div class="card shadow-sm mb-3">
-
-                <div class="card-body">
-
-                    <h5>
-                        {{ item.subject_name }}
-                        ({{ item.subject_code }})
-                    </h5>
-
-                    <p class="mb-1">
-                        <strong>Exam:</strong> {{ item.exam_name }}
-                    </p>
-
-                    <p class="mb-1">
-                        <strong>Date:</strong> {{ item.exam_date }}
-                    </p>
-
-                    <p class="mb-3">
-                        <strong>Set:</strong> {{ item.set_name }}
-                    </p>
-
-                    <div class="mb-2">
-
-                        <strong>Question Paper:</strong>
-
-                        {% if item.has_qp %}
-                            <span class="badge bg-success">
-                                Present
-                            </span>
-                        {% else %}
-                            <span class="badge bg-danger">
-                                Missing
-                            </span>
-                        {% endif %}
-
-                    </div>
-
-                    <div class="mb-3">
-
-                        <strong>Answer Key:</strong>
-
-                        {% if item.has_answer_key %}
-                            <span class="badge bg-success">
-                                Present
-                            </span>
-                        {% else %}
-                            <span class="badge bg-danger">
-                                Missing
-                            </span>
-                        {% endif %}
-
-                    </div>
-
-                    {% if item.has_qp and item.has_answer_key %}
-
-                        <span class="badge bg-success">
-                            Complete
-                        </span>
-
-                    {% elif item.has_qp %}
-
-                        <span class="badge bg-warning text-dark">
-                            Missing Answer Key
-                        </span>
-
-                    {% elif item.has_answer_key %}
-
-                        <span class="badge bg-warning text-dark">
-                            Missing Question Paper
-                        </span>
-
-                    {% else %}
-
-                        <span class="badge bg-danger">
-                            Both Documents Missing
-                        </span>
-
-                    {% endif %}
-
-                </div>
-
-            </div>
-
-        {% endfor %}
-
-    {% else %}
-
-        <p class="text-muted">
-            No exam records found.
-        </p>
-
-    {% endif %}
-
+<div class="page-header">
+    <div>
+        <h2>Document Status Reports</h2>
+        <p>Check which question papers and answer keys are available.</p>
+    </div>
+    <a href="{{ url_for('upload') }}" class="btn btn-primary">
+        <i class="bi bi-cloud-arrow-up"></i> Upload Missing
+    </a>
 </div>
+
+{% if reports %}
+
+    {# Summary counts, calculated from the existing reports data #}
+    {% set ns = namespace(complete=0, partial=0, none=0) %}
+    {% for item in reports %}
+        {% if item.has_qp and item.has_answer_key %}
+            {% set ns.complete = ns.complete + 1 %}
+        {% elif item.has_qp or item.has_answer_key %}
+            {% set ns.partial = ns.partial + 1 %}
+        {% else %}
+            {% set ns.none = ns.none + 1 %}
+        {% endif %}
+    {% endfor %}
+
+    <div class="row g-3 g-lg-4 mb-4">
+
+        <div class="col-12 col-sm-4">
+            <div class="card stat-card">
+                <div class="stat-icon green"><i class="bi bi-check2-circle"></i></div>
+                <div>
+                    <p class="stat-label">Complete</p>
+                    <p class="stat-value">{{ ns.complete }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-4">
+            <div class="card stat-card">
+                <div class="stat-icon amber"><i class="bi bi-hourglass-split"></i></div>
+                <div>
+                    <p class="stat-label">One Document Missing</p>
+                    <p class="stat-value">{{ ns.partial }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-sm-4">
+            <div class="card stat-card">
+                <div class="stat-icon red"><i class="bi bi-x-circle"></i></div>
+                <div>
+                    <p class="stat-label">Both Missing</p>
+                    <p class="stat-value">{{ ns.none }}</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card table-card">
+        <div class="table-responsive">
+            <table class="table table-modern">
+
+                <thead>
+                    <tr>
+                        <th>Subject</th>
+                        <th>Exam</th>
+                        <th>Date</th>
+                        <th>Set</th>
+                        <th>Question Paper</th>
+                        <th>Answer Key</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in reports %}
+                    <tr>
+
+                        <td>
+                            <div class="fw-semibold">{{ item.subject_name }}</div>
+                            <span class="pill pill-info mt-1">{{ item.subject_code }}</span>
+                        </td>
+
+                        <td>{{ item.exam_name }}</td>
+
+                        <td class="text-nowrap">{{ item.exam_date }}</td>
+
+                        <td>{{ item.set_name }}</td>
+
+                        <td>
+                            {% if item.has_qp %}
+                                <span class="pill pill-success"><i class="bi bi-check-circle-fill"></i> Present</span>
+                            {% else %}
+                                <span class="pill pill-danger"><i class="bi bi-x-circle-fill"></i> Missing</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if item.has_answer_key %}
+                                <span class="pill pill-success"><i class="bi bi-check-circle-fill"></i> Present</span>
+                            {% else %}
+                                <span class="pill pill-danger"><i class="bi bi-x-circle-fill"></i> Missing</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if item.has_qp and item.has_answer_key %}
+                                <span class="pill pill-success">Complete</span>
+                            {% elif item.has_qp %}
+                                <span class="pill pill-warning">Missing Answer Key</span>
+                            {% elif item.has_answer_key %}
+                                <span class="pill pill-warning">Missing Question Paper</span>
+                            {% else %}
+                                <span class="pill pill-danger">Both Documents Missing</span>
+                            {% endif %}
+                        </td>
+
+                    </tr>
+                    {% endfor %}
+                </tbody>
+
+            </table>
+        </div>
+    </div>
+
+{% else %}
+
+    <div class="empty-state">
+        <i class="bi bi-clipboard-data"></i>
+        <h5>No exam records found</h5>
+        <p class="mb-0">Exam records will appear here once they are added.</p>
+    </div>
+
+{% endif %}
 
 {% endblock %}
