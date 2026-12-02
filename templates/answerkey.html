@@ -1,48 +1,58 @@
-
 {% extends "base.html" %}
 
 {% block title %}Answer Keys - QP Vault{% endblock %}
 
 {% block content %}
 
-<h2 class="mb-4">Answer Keys</h2>
+<div class="page-header">
+    <div>
+        <h2>Answer Keys</h2>
+        <p>{{ answer_keys|length }} document{{ '' if answer_keys|length == 1 else 's' }} in the library.</p>
+    </div>
+    <a href="{{ url_for('upload') }}" class="btn btn-secondary">
+        <i class="bi bi-cloud-arrow-up"></i> Upload
+    </a>
+</div>
 
-<div class="row">
+<div class="row g-3 g-lg-4">
 
     {% for key in answer_keys %}
 
-    <div class="col-md-6 mb-3">
-        <div class="card shadow-sm">
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card doc-card">
             <div class="card-body">
 
-                <h5 class="card-title">
-                    {{ key.subject_name }}
-                </h5>
+                <div class="d-flex align-items-start gap-3">
+                    <div class="doc-icon green"><i class="bi bi-patch-check"></i></div>
+                    <div class="min-w-0">
+                        <h5 class="card-title mb-1">{{ key.subject_name }}</h5>
+                        <span class="pill pill-info">{{ key.subject_code }}</span>
+                    </div>
+                </div>
 
-                <p>
-                    <strong>Subject Code:</strong>
-                    {{ key.subject_code }} <br>
-
-                    <strong>Exam:</strong>
-                    {{ key.exam_name }} <br>
-
-                    <strong>Exam Date:</strong>
-                    {{ key.exam_date }} <br>
-
-                    <strong>Set:</strong>
-                    {{ key.set_name }}
-                </p>
-
-                <span class="badge bg-success">
-                    Answer Key Available
-                </span>
-
-                <br>
+                <dl class="meta-grid">
+                    <div>
+                        <dt>Exam</dt>
+                        <dd>{{ key.exam_name }}</dd>
+                    </div>
+                    <div>
+                        <dt>Exam Date</dt>
+                        <dd>{{ key.exam_date }}</dd>
+                    </div>
+                    <div>
+                        <dt>Set</dt>
+                        <dd>{{ key.set_name }}</dd>
+                    </div>
+                    <div>
+                        <dt>Status</dt>
+                        <dd><span class="pill pill-success"><i class="bi bi-check-circle-fill"></i> Available</span></dd>
+                    </div>
+                </dl>
 
                 <a href="{{ url_for('open_document', document_id=key.document_id) }}"
-                   class="btn btn-primary mt-3"
-                   target="_blank">
-                    Open Answer Key
+                   class="btn btn-success mt-auto"
+                   target="_blank" rel="noopener">
+                    <i class="bi bi-file-earmark-pdf"></i> Open Answer Key
                 </a>
 
             </div>
@@ -51,7 +61,16 @@
 
     {% else %}
 
-    <p>No answer keys found.</p>
+    <div class="col-12">
+        <div class="empty-state">
+            <i class="bi bi-folder2-open"></i>
+            <h5>No answer keys found</h5>
+            <p class="mb-3">Uploaded answer keys will appear here.</p>
+            <a href="{{ url_for('upload') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-cloud-arrow-up"></i> Upload an Answer Key
+            </a>
+        </div>
+    </div>
 
     {% endfor %}
 

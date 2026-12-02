@@ -1,61 +1,96 @@
-
 {% extends "base.html" %}
 
-{% block title %}
-Dashboard - QP Vault
-{% endblock %}
+{% block title %}Dashboard - QP Vault{% endblock %}
 
 {% block content %}
 
-<div class="p-5 mb-4 bg-light rounded-3 text-center">
-
-    <h1 class="display-4 fw-bold">
-        Welcome to QP Vault
-    </h1>
-
-    <p class="lead">
-        Your Question Paper and Answer Key Library.
-    </p>
-
-    <p>
-        Search, access and organise your academic question papers
-        and answer keys in one place.
-    </p>
-
-    <a href="/search" class="btn btn-primary btn-lg">
-        Search Papers
+<div class="page-header">
+    <div>
+        <h1>Dashboard</h1>
+        <p>Your question paper and answer key library at a glance.</p>
+    </div>
+    <a href="{{ url_for('search') }}" class="btn btn-primary">
+        <i class="bi bi-search"></i> Search Papers
     </a>
+</div>
+
+<!-- Stat cards -->
+<div class="row g-3 g-lg-4 mb-4">
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon blue"><i class="bi bi-file-earmark-text"></i></div>
+            <div>
+                <p class="stat-label">Total Question Papers</p>
+                <p class="stat-value">{{ total_qp }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon green"><i class="bi bi-patch-check"></i></div>
+            <div>
+                <p class="stat-label">Total Answer Keys</p>
+                <p class="stat-value">{{ total_answer_keys }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon red"><i class="bi bi-exclamation-triangle"></i></div>
+            <div>
+                <p class="stat-label">Missing Question Papers</p>
+                <p class="stat-value">{{ missing_qp }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon amber"><i class="bi bi-key"></i></div>
+            <div>
+                <p class="stat-label">Missing Answer Keys</p>
+                <p class="stat-value">{{ missing_answer_keys }}</p>
+            </div>
+        </div>
+    </div>
 
 </div>
 
-<div class="row g-4 mt-2">
+<!-- Quick actions -->
+<h5 class="mb-3">Quick Actions</h5>
+<div class="row g-3 g-lg-4">
 
-    <div class="col-md-3">
-        <div class="card shadow-sm text-center p-3">
-            <h5>Total Question Papers</h5>
-            <h2 class="text-primary">{{ total_qp }}</h2>
-        </div>
+    <div class="col-12 col-md-4">
+        <a href="{{ url_for('search') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon mb-3"><i class="bi bi-search"></i></div>
+                <h5 class="card-title mb-1">Find a document</h5>
+                <p class="text-muted mb-0">Filter by subject, semester, exam, year or set.</p>
+            </div>
+        </a>
     </div>
 
-    <div class="col-md-3">
-        <div class="card shadow-sm text-center p-3">
-            <h5>Total Answer Keys</h5>
-            <h2 class="text-success">{{ total_answer_keys }}</h2>
-        </div>
+    <div class="col-12 col-md-4">
+        <a href="{{ url_for('upload') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon green mb-3"><i class="bi bi-cloud-arrow-up"></i></div>
+                <h5 class="card-title mb-1">Upload a PDF</h5>
+                <p class="text-muted mb-0">Add a question paper or answer key to an exam.</p>
+            </div>
+        </a>
     </div>
 
-    <div class="col-md-3">
-        <div class="card shadow-sm text-center p-3">
-            <h5>Missing Question Papers</h5>
-            <h2 class="text-danger">{{ missing_qp }}</h2>
-        </div>
-    </div>
-
-    <div class="col-md-3">
-        <div class="card shadow-sm text-center p-3">
-            <h5>Missing Answer Keys</h5>
-            <h2 class="text-warning">{{ missing_answer_keys }}</h2>
-        </div>
+    <div class="col-12 col-md-4">
+        <a href="{{ url_for('reports') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon mb-3"><i class="bi bi-bar-chart-line"></i></div>
+                <h5 class="card-title mb-1">Check status</h5>
+                <p class="text-muted mb-0">See which exams are complete or still missing files.</p>
+            </div>
+        </a>
     </div>
 
 </div>

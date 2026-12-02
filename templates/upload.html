@@ -1,125 +1,150 @@
-
 {% extends "base.html" %}
 
 {% block title %}Upload - QP Vault{% endblock %}
 
 {% block content %}
 
-<div class="container mt-4">
+<div class="page-header">
+    <div>
+        <h2>Upload Documents</h2>
+        <p>Upload question papers and answer keys.</p>
+    </div>
+</div>
 
-    <h2 class="mb-2">Upload Documents</h2>
+<div class="row g-3 g-lg-4">
 
-    <p class="text-muted">
-        Upload question papers and answer keys.
-    </p>
+    <!-- Form -->
+    <div class="col-12 col-lg-8">
+        <div class="card">
+            <div class="card-body">
 
-    <div class="card shadow-sm mt-4">
+                <h5 class="mb-3"><i class="bi bi-cloud-arrow-up me-2 text-primary"></i>Document Upload Form</h5>
 
-        <div class="card-body">
-
-            <h5 class="mb-3">Document Upload Form</h5>
-
-            {% with messages = get_flashed_messages() %}
-                {% if messages %}
-                    {% for message in messages %}
-                        <div class="alert alert-info">
-                            {{ message }}
-                        </div>
-                    {% endfor %}
-                {% endif %}
-            {% endwith %}
-
-            <form method="POST"
-                  action="{{ url_for('upload') }}"
-                  enctype="multipart/form-data">
-
-                <div class="mb-3">
-
-                    <label class="form-label">
-                        Select Exam
-                    </label>
-
-                    <select name="exam_id"
-                            class="form-select"
-                            required>
-
-                        <option value="">
-                            Choose an Exam
-                        </option>
-
-                        {% for exam in exams %}
-
-                            <option value="{{ exam.exam_id }}">
-                                {{ exam.exam_name }} -
-                                {{ exam.exam_date }}
-                            </option>
-
+                {% with messages = get_flashed_messages() %}
+                    {% if messages %}
+                        {% for message in messages %}
+                            {% if 'successfully' in message %}
+                            <div class="alert alert-success d-flex align-items-center gap-2" role="alert">
+                                <i class="bi bi-check-circle-fill"></i>
+                            {% else %}
+                            <div class="alert alert-warning d-flex align-items-center gap-2" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill"></i>
+                            {% endif %}
+                                <span>{{ message }}</span>
+                            </div>
                         {% endfor %}
+                    {% endif %}
+                {% endwith %}
 
-                    </select>
+                <form method="POST"
+                      action="{{ url_for('upload') }}"
+                      enctype="multipart/form-data"
+                      id="uploadForm">
 
-                </div>
+                    <div class="mb-3">
+                        <label for="exam_id" class="form-label">Select Exam</label>
+                        <select name="exam_id" id="exam_id" class="form-select" required>
+                            <option value="">Choose an Exam</option>
+                            {% for exam in exams %}
+                            <option value="{{ exam.exam_id }}">
+                                {{ exam.exam_name }} - {{ exam.exam_date }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
 
-                <div class="mb-3">
+                    <div class="mb-3">
+                        <label for="document_type" class="form-label">Document Type</label>
+                        <select name="document_type" id="document_type" class="form-select" required>
+                            <option value="">Select Document Type</option>
+                            <option value="QP">Question Paper</option>
+                            <option value="ANSWER_KEY">Answer Key</option>
+                        </select>
+                    </div>
 
-                    <label class="form-label">
-                        Document Type
-                    </label>
+                    <div class="mb-4">
+                        <label for="file" class="form-label">Choose PDF File</label>
+                        <input type="file"
+                               name="file"
+                               id="file"
+                               class="form-control"
+                               accept=".pdf,application/pdf"
+                               required>
+                        <div class="form-text">Only PDF files are allowed.</div>
+                    </div>
 
-                    <select name="document_type"
-                            class="form-select"
-                            required>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary" id="uploadBtn">
+                            <i class="bi bi-cloud-arrow-up"></i> Upload Document
+                        </button>
+                        <button type="reset" class="btn btn-secondary">
+                            <i class="bi bi-x-circle"></i> Clear
+                        </button>
+                    </div>
 
-                        <option value="">
-                            Select Document Type
-                        </option>
+                </form>
 
-                        <option value="QP">
-                            Question Paper
-                        </option>
-
-                        <option value="ANSWER_KEY">
-                            Answer Key
-                        </option>
-
-                    </select>
-
-                </div>
-
-                <div class="mb-4">
-
-                    <label class="form-label">
-                        Choose PDF File
-                    </label>
-
-                    <input type="file"
-                           name="file"
-                           class="form-control"
-                           accept=".pdf,application/pdf"
-                           required>
-
-                    <small class="text-muted">
-                        Only PDF files are allowed.
-                    </small>
-
-                </div>
-
-                <button type="submit"
-                        class="btn btn-primary">
-                    Upload Document
-                </button>
-
-                <button type="reset"
-                        class="btn btn-secondary">
-                    Clear
-                </button>
-
-            </form>
-
+            </div>
         </div>
+    </div>
 
+    <!-- Guidelines -->
+    <div class="col-12 col-lg-4">
+        <div class="card">
+            <div class="card-body">
+
+                <h5 class="mb-3"><i class="bi bi-info-circle me-2 text-primary"></i>Upload Guidelines</h5>
+
+                <ul class="list-unstyled mb-0 d-flex flex-column gap-3">
+                    <li class="d-flex gap-3">
+                        <div class="doc-icon"><i class="bi bi-file-earmark-pdf"></i></div>
+                        <div>
+                            <strong>PDF only</strong>
+                            <div class="text-muted small">Files are checked to make sure they are valid PDFs.</div>
+                        </div>
+                    </li>
+                    <li class="d-flex gap-3">
+                        <div class="doc-icon"><i class="bi bi-hdd"></i></div>
+                        <div>
+                            <strong>Maximum 20 MB</strong>
+                            <div class="text-muted small">Larger files will be rejected.</div>
+                        </div>
+                    </li>
+                    <li class="d-flex gap-3">
+                        <div class="doc-icon green"><i class="bi bi-files"></i></div>
+                        <div>
+                            <strong>One per exam</strong>
+                            <div class="text-muted small">A question paper or answer key can only be uploaded once for each exam.</div>
+                        </div>
+                    </li>
+                </ul>
+
+            </div>
+        </div>
     </div>
 
 </div>
 
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        var form = document.getElementById('uploadForm');
+        var btn = document.getElementById('uploadBtn');
+        if (!form || !btn) { return; }
+
+        var original = btn.innerHTML;
+
+        form.addEventListener('submit', function () {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Uploading...';
+        });
+
+        window.addEventListener('pageshow', function () {
+            btn.disabled = false;
+            btn.innerHTML = original;
+        });
+    })();
+</script>
 {% endblock %}
