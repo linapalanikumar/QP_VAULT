@@ -1,211 +1,218 @@
-
 {% extends "base.html" %}
 
 {% block title %}Search - QP Vault{% endblock %}
 
 {% block content %}
 
-<div class="container mt-4">
-
-    <h2 class="mb-2">Search Question Papers</h2>
-
-    <p class="text-muted">
-        Find question papers and answer keys using filters.
-    </p>
-
-    <div class="card shadow-sm mt-4">
-        <div class="card-body">
-
-            <h5 class="mb-3">Search Filters</h5>
-            <form method="GET" action="{{ url_for('search') }}">
-
-            <!-- Filters will be added here -->
-             <div class="mb-3">
-    <label for="subject" class="form-label">
-        Select Subject
-    </label>
-
-    <select class="form-select" id="subject" name="subject">
-
-    <option value="">All Subjects</option>
-
-    {% for subject in subjects %}
-        <option value="{{ subject.subject_id }}">
-            {{ subject.subject_name }} ({{ subject.subject_code }})
-        </option>
-    {% endfor %}
-
-</select>
+<div class="page-header">
+    <div>
+        <h2>Search Question Papers</h2>
+        <p>Find question papers and answer keys using filters.</p>
+    </div>
 </div>
-<div class="mb-3">
-    <label for="semester" class="form-label">
-        Select Semester
-    </label>
 
-   
-    <select class="form-select" id="semester" name="semester">
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
 
-    <option value="">All Semesters</option>
+        <h5 class="mb-3"><i class="bi bi-funnel me-2 text-primary"></i>Search Filters</h5>
 
-    {% for semester in semesters %}
-        <option value="{{ semester.semester }}">
-            Semester {{ semester.semester }}
-        </option>
-    {% endfor %}
+        <form method="GET" action="{{ url_for('search') }}">
 
-</select>
+            <div class="row g-3">
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="subject" class="form-label">Subject</label>
+                    <select class="form-select" id="subject" name="subject">
+                        <option value="">All Subjects</option>
+                        {% for subject in subjects %}
+                        <option value="{{ subject.subject_id }}"
+                                {% if request.args.get('subject', '') == subject.subject_id|string %}selected{% endif %}>
+                            {{ subject.subject_name }} ({{ subject.subject_code }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="semester" class="form-label">Semester</label>
+                    <select class="form-select" id="semester" name="semester">
+                        <option value="">All Semesters</option>
+                        {% for semester in semesters %}
+                        <option value="{{ semester.semester }}"
+                                {% if request.args.get('semester', '') == semester.semester|string %}selected{% endif %}>
+                            Semester {{ semester.semester }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="exam" class="form-label">Exam</label>
+                    <select class="form-select" id="exam" name="exam">
+                        <option value="">All Exams</option>
+                        {% for exam in exams %}
+                        <option value="{{ exam.exam_name }}"
+                                {% if request.args.get('exam', '') == exam.exam_name|string %}selected{% endif %}>
+                            {{ exam.exam_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="academic_year" class="form-label">Academic Year</label>
+                    <select class="form-select" id="academic_year" name="academic_year">
+                        <option value="">All Academic Years</option>
+                        {% for year in academic_years %}
+                        <option value="{{ year.academic_year }}"
+                                {% if request.args.get('academic_year', '') == year.academic_year|string %}selected{% endif %}>
+                            {{ year.academic_year }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="set_name" class="form-label">Question Paper Set</label>
+                    <select class="form-select" id="set_name" name="set_name">
+                        <option value="">All Sets</option>
+                        {% for item in sets %}
+                        <option value="{{ item.set_name }}"
+                                {% if request.args.get('set_name', '') == item.set_name|string %}selected{% endif %}>
+                            {{ item.set_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="keyword" class="form-label">Keyword (optional)</label>
+                    <input type="text"
+                           class="form-control"
+                           id="keyword"
+                           name="keyword"
+                           value="{{ request.args.get('keyword', '') }}"
+                           placeholder="Subject name or subject code">
+                </div>
+
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search"></i> Search
+                </button>
+                <a href="{{ url_for('search') }}" class="btn btn-secondary">
+                    <i class="bi bi-x-circle"></i> Clear Filters
+                </a>
+            </div>
+
+        </form>
+
+    </div>
 </div>
-<div class="mb-3">
-    <label for="exam" class="form-label">
-        Select Exam
-    </label>
 
-   <select class="form-select" id="exam" name="exam">
-
-    <option value="">All Exams</option>
-
-    {% for exam in exams %}
-        <option value="{{ exam.exam_name }}">
-            {{ exam.exam_name }}
-        </option>
-    {% endfor %}
-
-</select>
+<!-- Results -->
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h4 class="mb-0">Search Results</h4>
+    {% if results %}
+    <span class="pill pill-info">{{ results|length }} found</span>
+    {% endif %}
 </div>
-<div class="mb-3">
-    <label for="academic_year" class="form-label">
-        Select Academic Year
-    </label>
 
-   <select class="form-select" id="academic_year" name="academic_year">
+{% if results %}
 
-    <option value="">All Academic Years</option>
+<div class="row g-3 g-lg-4">
 
-    {% for year in academic_years %}
-        <option value="{{ year.academic_year }}">
-            {{ year.academic_year }}
-        </option>
-    {% endfor %}
+    {% for item in results %}
 
-</select>
-</div>
-<div class="mb-3">
-    <label for="set_name" class="form-label">
-        Select Question Paper Set
-    </label>
+    <div class="col-12 col-lg-6">
+        <div class="card doc-card">
+            <div class="card-body">
 
-   <select class="form-select" id="set_name" name="set_name">
+                <div class="d-flex align-items-start justify-content-between gap-3">
+                    <div class="d-flex align-items-start gap-3">
+                        {% if item.document_type == "QP" %}
+                        <div class="doc-icon"><i class="bi bi-file-earmark-pdf"></i></div>
+                        {% else %}
+                        <div class="doc-icon green"><i class="bi bi-patch-check"></i></div>
+                        {% endif %}
+                        <div>
+                            <h5 class="card-title mb-1">{{ item.subject_name }}</h5>
+                            <span class="pill pill-info">{{ item.subject_code }}</span>
+                        </div>
+                    </div>
 
-    <option value="">All Sets</option>
+                    <div class="d-flex flex-wrap gap-1 justify-content-end">
+                        {% if item.document_type == "QP" %}
+                        <span class="pill pill-info">Question Paper</span>
+                        {% else %}
+                        <span class="pill pill-success">Answer Key</span>
+                        {% endif %}
+                        <span class="pill pill-info">v{{ item.version }}</span>
+                    </div>
+                </div>
 
-    {% for item in sets %}
-        <option value="{{ item.set_name }}">
-            {{ item.set_name }}
-        </option>
-    {% endfor %}
+                <dl class="meta-grid">
+                    <div>
+                        <dt>Exam</dt>
+                        <dd>{{ item.exam_name }}</dd>
+                    </div>
+                    <div>
+                        <dt>Date</dt>
+                        <dd>{{ item.exam_date }}</dd>
+                    </div>
+                    <div>
+                        <dt>Semester</dt>
+                        <dd>{{ item.semester }}</dd>
+                    </div>
+                    <div>
+                        <dt>Academic Year</dt>
+                        <dd>{{ item.academic_year }}</dd>
+                    </div>
+                    <div>
+                        <dt>Set</dt>
+                        <dd>{{ item.set_name }}</dd>
+                    </div>
+                </dl>
 
-</select>
-</div>
-<div class="mb-3">
-    <label for="keyword" class="form-label">
-        Search by Keyword (Optional)
-    </label>
+                <div class="d-flex flex-wrap gap-2 mt-auto">
+                    {% if item.document_type == "QP" %}
+                        <a href="{{ url_for('open_document', document_id=item.document_id) }}"
+                           class="btn btn-primary"
+                           target="_blank" rel="noopener">
+                            <i class="bi bi-file-earmark-pdf"></i> Open Question Paper
+                        </a>
+                    {% else %}
+                        <a href="{{ url_for('open_document', document_id=item.document_id) }}"
+                           class="btn btn-success"
+                           target="_blank" rel="noopener">
+                            <i class="bi bi-file-earmark-pdf"></i> Open Answer Key
+                        </a>
+                    {% endif %}
 
-    <input
-        type="text"
-        class="form-control"
-        id="keyword"
-        name="keyword"
-        placeholder="Enter subject name or subject code"
-    >
-</div>
-<div class="d-flex gap-2 mt-4">
+                    <a href="{{ url_for('document_history', exam_id=item.exam_id, document_type=item.document_type) }}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-clock-history"></i> Version History
+                    </a>
+                </div>
 
-    <button type="submit" class="btn btn-primary">
-        <i class="bi bi-search"></i> Search
-    </button>
-
-    <button type="reset" class="btn btn-secondary">
-        Clear Filters
-    </button>
-
-</div></form>
-
+            </div>
         </div>
     </div>
 
-</div>
+    {% endfor %}
 
 </div>
 
-<!-- Search Results -->
-<div class="container mt-4">
+{% else %}
 
-    <h4 class="mb-3">Search Results</h4>
-
-    {% if results %}
-
-        {% for item in results %}
-
-            <div class="card shadow-sm mb-3">
-                <div class="card-body">
-
-                    <h5>{{ item.subject_name }} ({{ item.subject_code }})</h5>
-
-                    <p class="mb-1">
-                        <strong>Exam:</strong> {{ item.exam_name }}
-                    </p>
-
-                    <p class="mb-1">
-                        <strong>Date:</strong> {{ item.exam_date }}
-                    </p>
-
-                    <p class="mb-1">
-                        <strong>Semester:</strong> {{ item.semester }}
-                    </p>
-
-                    <p class="mb-1">
-                        <strong>Academic Year:</strong> {{ item.academic_year }}
-                    </p>
-
-                    <p class="mb-3">
-                        <strong>Set:</strong> {{ item.set_name }}
-                    </p>
-
-                    {% if item.document_type == "QP" %}
-
-                        <a href="{{ url_for('open_document', document_id=item.document_id) }}"
-                           class="btn btn-primary"
-                           target="_blank">
-                            Open Question Paper
-                        </a>
-
-                    {% else %}
-
-                        <a href="{{ url_for('open_document', document_id=item.document_id) }}"
-                           class="btn btn-success"
-                           target="_blank">
-                            Open Answer Key
-                        </a>
-
-                    {% endif %}
-
-                </div>
-            </div>
-
-        {% endfor %}
-
-    {% else %}
-
-        <p class="text-muted">
-            No matching documents found. Try changing your filters.
-        </p>
-
-    {% endif %}
-
+<div class="empty-state">
+    <i class="bi bi-search"></i>
+    <h5>No matching documents found</h5>
+    <p class="mb-0">Try changing your filters.</p>
 </div>
 
-
-
+{% endif %}
 
 {% endblock %}

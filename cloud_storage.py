@@ -86,3 +86,35 @@ def read_object(object_key):
             return source.read()
     except FileNotFoundError:
         return None
+
+
+def delete_object(object_key):
+    """Delete one object from the private bucket or local development folder."""
+    if CLOUD_STORAGE_ENABLED:
+        request = Request(
+            _storage_url(object_key),
+            headers=_headers(),
+            method="DELETE",
+        )
+        try:
+            with urlopen(request, timeout=60) as response:
+                response.read()
+            return True
+        except HTTPError as error:
+            if error.code == 404:
+                return False
+            detail = error.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Cloud delete failed: {detail}") from error
+
+    storage_root = os.path.realpath(os.path.join(PROJECT_DIR, "uploads"))
+    normalized_key = object_key.replace("\\", "/").lstrip("/")
+    if normalized_key.startswith("uploads/"):
+        normalized_key = normalized_key[len("uploads/"):]
+    destination = os.path.realpath(os.path.join(storage_root, *normalized_key.split("/")))
+    if os.path.commonpath((storage_root, destination)) != storage_root:
+        return False
+    try:
+        os.remove(destination)
+        return True
+    except FileNotFoundError:
+        return False

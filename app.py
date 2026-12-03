@@ -3,11 +3,13 @@ import os
 import hmac
 import io
 import secrets
+from functools import wraps
 from dotenv import load_dotenv
 from flask import (
     Flask,
     abort,
     flash,
+    g,
     redirect,
     render_template,
     request,
@@ -23,9 +25,43 @@ from database import (
     list_stored_files,
     get_stored_file,
     count_stored_files,
+    authenticate_user,
+    ensure_initial_admin,
+    get_user_by_id,
+    create_user,
+    get_user_by_email,
+    list_students,
+    count_students,
+    toggle_student_status,
+    reset_student_password,
+    add_subject,
+    list_subjects_with_counts,
+    get_subject,
+    subject_code_exists,
+    update_subject,
+    delete_subject_if_unused,
+    add_exam,
+    list_exams_with_counts,
+    get_exam,
+    update_exam,
+    delete_exam_if_unused,
+    list_official_documents,
+    list_official_document_versions,
+    get_official_document,
+    update_official_document_metadata,
+    delete_official_document_version,
+    delete_official_document_versions_by_ids,
+    delete_official_document_history,
+    PERSONAL_CATEGORIES,
+    add_personal_document,
+    count_personal_documents,
+    get_personal_document_for_user,
+    list_personal_documents_for_user,
+    get_personal_filter_options,
+    delete_personal_document_for_user,
     DATABASE_URL,
 )
-from cloud_storage import CLOUD_STORAGE_ENABLED, read_object, save_object
+from cloud_storage import CLOUD_STORAGE_ENABLED, delete_object, read_object, save_object
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from uuid import uuid4
@@ -35,6 +71,8 @@ load_dotenv()
 app = Flask(__name__)
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
 FLASK_ADMIN_PASSWORD = os.environ.get("FLASK_ADMIN_PASSWORD", "")
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@qpvault.local").strip().lower() or "admin@qpvault.local"
+ADMIN_NAME = os.environ.get("ADMIN_NAME", "Faculty Admin").strip() or "Faculty Admin"
 CLOUD_MODE = bool(DATABASE_URL)
 
 if os.environ.get("APP_ENV") == "production" and not CLOUD_MODE:
@@ -61,30 +99,138 @@ def inject_template_security():
             session["_csrf_token"] = secrets.token_urlsafe(32)
         return session["_csrf_token"]
 
-    return {"csrf_token": csrf_token, "cloud_mode": CLOUD_MODE}
+    return {
+        "csrf_token": csrf_token,
+        "cloud_mode": CLOUD_MODE,
+        "current_user": getattr(g, "current_user", None),
+    }
+
+
+def login_required(view):
+    """Require an active authenticated user session."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if getattr(g, "current_user", None) is None:
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def admin_required(view):
+    """Require an authenticated Faculty/Admin account (HTTP 403 otherwise)."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = getattr(g, "current_user", None)
+        if user is None:
+            return redirect(url_for("login"))
+        if user["role"] != "admin":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def student_required(view):
+    """Require an authenticated Student account; Faculty/Admin get HTTP 403."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = getattr(g, "current_user", None)
+        if user is None:
+            return redirect(url_for("login"))
+        if user["role"] != "student":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 @app.before_request
-def protect_cloud_routes():
+def protect_routes():
     if request.method == "POST":
         supplied_token = request.form.get("_csrf_token", "")
         expected_token = session.get("_csrf_token", "")
         if not expected_token or not hmac.compare_digest(supplied_token, expected_token):
             abort(400, description="The form expired. Reload the page and try again.")
 
-    if (
-        CLOUD_MODE
-        and request.endpoint not in {"login", "static"}
-        and not session.get("cloud_authenticated")
-    ):
+    g.current_user = None
+    user_id = session.get("user_id")
+    if user_id is not None:
+        user = get_user_by_id(user_id)
+        if user is not None and user["account_status"] == "active":
+            g.current_user = user
+        else:
+            session.clear()
+
+    if request.endpoint not in {"login", "static"} and g.current_user is None:
         return redirect(url_for("login"))
 
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_large_file(error):
     flash("File is too large! Maximum allowed size is 20 MB.")
-    destination = "drive" if request.endpoint == "drive_upload" else "upload"
-    return redirect(url_for(destination))
+    if request.endpoint == "drive_upload":
+        return redirect(url_for("drive"))
+    if request.endpoint == "personal_upload":
+        return redirect(url_for("personal_upload"))
+    if request.endpoint == "edit_official_document":
+        return redirect(url_for("admin_documents"))
+    return redirect(url_for("upload"))
+
+
+def _validate_pdf_upload(file):
+    """Validate PDF extension, magic signature, filename, and return (safe_filename, file_size, error)."""
+    if file is None or not file.filename:
+        return None, 0, "Please select a PDF file."
+    if not file.filename.lower().endswith(".pdf"):
+        return None, 0, "Only PDF files are allowed."
+
+    file.stream.seek(0)
+    file_signature = file.stream.read(5)
+    file.stream.seek(0, os.SEEK_END)
+    file_size = file.stream.tell()
+    file.stream.seek(0)
+
+    if file_signature != b"%PDF-":
+        return None, 0, "Invalid PDF file."
+
+    filename = secure_filename(file.filename)
+    if not filename:
+        return None, 0, "Invalid filename."
+
+    return filename, file_size, None
+
+
+def _store_official_pdf(file, document_type):
+    """Validate an uploaded official PDF and save it under official/qp/ or official/answer_keys/."""
+    filename, _, error_message = _validate_pdf_upload(file)
+    if error_message:
+        return None, error_message
+
+    folder = "official/qp" if document_type == "QP" else "official/answer_keys"
+    object_key = f"{folder}/{uuid4().hex}_{filename}"
+    save_object(object_key, file.stream, "application/pdf")
+    return object_key, None
+
+
+def _save_official_version_with_cleanup(exam_id, document_type, file):
+    """Upload official PDF and insert DB version; delete newly uploaded object if DB insert fails."""
+    object_key, error_message = _store_official_pdf(file, document_type)
+    if error_message:
+        return None, error_message
+
+    try:
+        new_version = add_document(exam_id, document_type, object_key)
+        return new_version, None
+    except Exception:
+        try:
+            delete_object(object_key)
+        except Exception:
+            app.logger.exception(
+                "Failed cleaning up newly uploaded official object %s after DB error",
+                object_key,
+            )
+        raise
 
 UPLOAD_FOLDER = os.path.join(app.root_path, "uploads")
 DRIVE_FOLDER = os.path.join(UPLOAD_FOLDER, "drive")
@@ -96,83 +242,115 @@ app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(DRIVE_FOLDER, exist_ok=True)
 init_db()
+ensure_initial_admin(ADMIN_EMAIL, FLASK_ADMIN_PASSWORD, ADMIN_NAME)
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if not CLOUD_MODE:
+    if getattr(g, "current_user", None) is not None:
         return redirect(url_for("home"))
+
+    entered_email = ""
     if request.method == "POST":
+        entered_email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        if hmac.compare_digest(password, FLASK_ADMIN_PASSWORD):
+        user, error_message = authenticate_user(entered_email, password)
+        if user is not None:
             session.clear()
+            session["user_id"] = user["user_id"]
+            session["user_role"] = user["role"]
             session["cloud_authenticated"] = True
             return redirect(url_for("home"))
-        flash("That password did not match.")
-    return render_template("login.html")
+        flash(error_message)
+
+    return render_template("login.html", entered_email=entered_email)
 
 
 @app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
+    flash("You have been signed out.")
     return redirect(url_for("login"))
 
 
 @app.route("/")
+@login_required
 def home():
-
     connection = get_db_connection()
 
     total_qp = connection.execute("""
-        SELECT COUNT(*) AS row_count
+        SELECT COUNT(DISTINCT exam_id) AS row_count
         FROM documents
         WHERE document_type = 'QP'
     """).fetchone()["row_count"]
 
     total_answer_keys = connection.execute("""
-        SELECT COUNT(*) AS row_count
+        SELECT COUNT(DISTINCT exam_id) AS row_count
         FROM documents
         WHERE document_type = 'ANSWER_KEY'
     """).fetchone()["row_count"]
 
-    connection.close()
-    total_drive_files = count_stored_files()
+    total_subjects = connection.execute(
+        "SELECT COUNT(*) AS row_count FROM subjects"
+    ).fetchone()["row_count"]
 
-    connection = get_db_connection()
+    if g.current_user["role"] == "admin":
+        missing_qp = connection.execute("""
+            SELECT COUNT(*) AS row_count
+            FROM exams
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM documents
+                WHERE documents.exam_id = exams.exam_id
+                AND documents.document_type = 'QP'
+            )
+        """).fetchone()["row_count"]
 
-    missing_qp = connection.execute("""
-        SELECT COUNT(*) AS row_count
-        FROM exams
-        WHERE exam_id NOT IN (
-            SELECT exam_id
-            FROM documents
-            WHERE document_type = 'QP'
+        missing_answer_keys = connection.execute("""
+            SELECT COUNT(*) AS row_count
+            FROM exams
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM documents
+                WHERE documents.exam_id = exams.exam_id
+                AND documents.document_type = 'ANSWER_KEY'
+            )
+        """).fetchone()["row_count"]
+
+        total_exams = connection.execute(
+            "SELECT COUNT(*) AS row_count FROM exams"
+        ).fetchone()["row_count"]
+        connection.close()
+
+        total_drive_files = count_stored_files()
+        total_students = count_students()
+
+        return render_template(
+            "admin_dashboard.html",
+            total_qp=total_qp,
+            total_answer_keys=total_answer_keys,
+            total_drive_files=total_drive_files,
+            missing_qp=missing_qp,
+            missing_answer_keys=missing_answer_keys,
+            total_subjects=total_subjects,
+            total_exams=total_exams,
+            total_students=total_students,
         )
-    """).fetchone()["row_count"]
-
-    missing_answer_keys = connection.execute("""
-        SELECT COUNT(*) AS row_count
-        FROM exams
-        WHERE exam_id NOT IN (
-            SELECT exam_id
-            FROM documents
-            WHERE document_type = 'ANSWER_KEY'
-        )
-    """).fetchone()["row_count"]
 
     connection.close()
-
+    total_personal_docs = count_personal_documents(g.current_user["user_id"])
     return render_template(
-        "home.html",
+        "student_dashboard.html",
         total_qp=total_qp,
         total_answer_keys=total_answer_keys,
-        total_drive_files=total_drive_files,
-        missing_qp=missing_qp,
-        missing_answer_keys=missing_answer_keys
+        total_subjects=total_subjects,
+        total_personal_docs=total_personal_docs,
     )
 
 
 @app.route("/drive")
+@login_required
+@admin_required
 def drive():
     keyword = request.args.get("keyword", "").strip()
     files = list_stored_files(keyword)
@@ -188,6 +366,8 @@ def drive():
 
 
 @app.route("/drive/upload", methods=["POST"])
+@login_required
+@admin_required
 def drive_upload():
     file = request.files.get("file")
     if file is None or not file.filename:
@@ -224,6 +404,8 @@ def drive_upload():
 
 
 @app.route("/drive/download/<int:file_id>")
+@login_required
+@admin_required
 def drive_download(file_id):
     stored_file = get_stored_file(file_id)
     if stored_file is None:
@@ -243,6 +425,7 @@ def drive_download(file_id):
 
 
 @app.route("/qp")
+@login_required
 def question_papers():
     connection = get_db_connection()
 
@@ -250,6 +433,9 @@ def question_papers():
         SELECT
             documents.document_id,
             documents.file_path,
+            documents.version,
+            documents.uploaded_at,
+            exams.exam_id,
             exams.exam_name,
             exams.exam_date,
             exams.set_name,
@@ -259,6 +445,13 @@ def question_papers():
         JOIN exams ON documents.exam_id = exams.exam_id
         JOIN subjects ON exams.subject_id = subjects.subject_id
         WHERE documents.document_type = 'QP'
+        AND documents.version = (
+            SELECT MAX(d2.version)
+            FROM documents d2
+            WHERE d2.exam_id = documents.exam_id
+            AND d2.document_type = 'QP'
+        )
+        ORDER BY exams.exam_date DESC
     """).fetchall()
 
     connection.close()
@@ -266,7 +459,46 @@ def question_papers():
     return render_template("qp.html", papers=papers)
 
 
+@app.route("/history/<int:exam_id>/<document_type>")
+@login_required
+def document_history(exam_id, document_type):
+    if document_type not in ["QP", "ANSWER_KEY"]:
+        abort(404)
+
+    connection = get_db_connection()
+
+    history = connection.execute("""
+        SELECT
+            documents.document_id,
+            documents.version,
+            documents.file_path,
+            documents.uploaded_at,
+            exams.exam_name,
+            exams.exam_date,
+            subjects.subject_name,
+            subjects.subject_code
+        FROM documents
+        JOIN exams ON documents.exam_id = exams.exam_id
+        JOIN subjects ON exams.subject_id = subjects.subject_id
+        WHERE documents.exam_id = ?
+        AND documents.document_type = ?
+        ORDER BY documents.version DESC
+    """, (exam_id, document_type)).fetchall()
+
+    connection.close()
+
+    if not history:
+        abort(404)
+
+    return render_template(
+        "history.html",
+        history=history,
+        document_type=document_type
+    )
+
+
 @app.route("/document/<int:document_id>")
+@login_required
 def open_document(document_id):
     connection = get_db_connection()
 
@@ -295,6 +527,7 @@ def open_document(document_id):
 
 
 @app.route("/answer-keys")
+@login_required
 def answer_keys():
     connection = get_db_connection()
 
@@ -302,6 +535,9 @@ def answer_keys():
         SELECT
             documents.document_id,
             documents.file_path,
+            documents.version,
+            documents.uploaded_at,
+            exams.exam_id,
             exams.exam_name,
             exams.exam_date,
             exams.set_name,
@@ -311,8 +547,14 @@ def answer_keys():
         JOIN exams ON documents.exam_id = exams.exam_id
         JOIN subjects ON exams.subject_id = subjects.subject_id
         WHERE documents.document_type = 'ANSWER_KEY'
+        AND documents.version = (
+            SELECT MAX(d2.version)
+            FROM documents d2
+            WHERE d2.exam_id = documents.exam_id
+            AND d2.document_type = 'ANSWER_KEY'
+        )
+        ORDER BY exams.exam_date DESC
     """).fetchall()
-    
 
     connection.close()
 
@@ -327,6 +569,7 @@ def answer_keys():
 
 
 @app.route("/search")
+@login_required
 def search():
     connection = get_db_connection()
 
@@ -380,13 +623,14 @@ def search():
         search_value = "%" + keyword + "%"
         values.extend([search_value] * 4)
 
-    # Create the SQL query
+    # Create the SQL query for latest version of each exam's document type
     sql = """
         SELECT
             documents.document_id,
             documents.document_type,
             documents.file_path,
             documents.version,
+            exams.exam_id,
             exams.exam_name,
             exams.exam_date,
             exams.set_name,
@@ -397,10 +641,16 @@ def search():
         FROM documents
         JOIN exams ON documents.exam_id = exams.exam_id
         JOIN subjects ON exams.subject_id = subjects.subject_id
+        WHERE documents.version = (
+            SELECT MAX(d2.version)
+            FROM documents d2
+            WHERE d2.exam_id = documents.exam_id
+            AND d2.document_type = documents.document_type
+        )
     """
 
     if conditions:
-        sql += " WHERE " + " AND ".join(conditions)
+        sql += " AND " + " AND ".join(conditions)
 
     sql += " ORDER BY subjects.subject_name, exams.exam_date"
 
@@ -453,6 +703,8 @@ def search():
 
 
 @app.route("/upload", methods=["GET", "POST"])
+@login_required
+@admin_required
 def upload():
 
     connection = get_db_connection()
@@ -464,9 +716,10 @@ def upload():
     """).fetchall()
 
     exams = connection.execute("""
-        SELECT exam_id, exam_name, exam_date, subject_id
+        SELECT exams.exam_id, exams.exam_name, exams.exam_date, exams.subject_id, subjects.subject_name
         FROM exams
-        ORDER BY exam_date DESC
+        JOIN subjects ON exams.subject_id = subjects.subject_id
+        ORDER BY exams.exam_date DESC
     """).fetchall()
 
     connection.close()
@@ -501,62 +754,18 @@ def upload():
             flash("Please select a valid exam.")
             return redirect(url_for("upload"))
 
-        # Check whether a file was selected
-        if file.filename == "":
-            flash("Please select a PDF file.")
-            return redirect(url_for("upload"))
-
-        # Check PDF extension
-        if not file.filename.lower().endswith(".pdf"):
-            flash("Only PDF files are allowed.")
-            return redirect(url_for("upload"))
-
-        # Check actual PDF signature
-        file.stream.seek(0)
-        file_signature = file.stream.read(5)
-        file.stream.seek(0)
-
-        if file_signature != b"%PDF-":
-            flash("Invalid PDF file.")
-            return redirect(url_for("upload"))
-
-        # Prevent duplicate documents
-        connection = get_db_connection()
-
-        existing_document = connection.execute("""
-            SELECT document_id
-            FROM documents
-            WHERE exam_id = ? AND document_type = ?
-        """, (int(exam_id), document_type)).fetchone()
-
-        connection.close()
-
-        if existing_document:
-            flash("This document already exists for the selected exam.")
-            return redirect(url_for("upload"))
-
-        # Create a safe, unique filename
-        filename = secure_filename(file.filename)
-
-        if not filename:
-            flash("Invalid filename.")
-            return redirect(url_for("upload"))
-
-        unique_filename = str(uuid4()) + "_" + filename
-
-        object_key = f"documents/{unique_filename}"
-
-        # Save PDF and database record
+        # Save PDF and database record under official/qp/ or official/answer_keys/
         try:
-            save_object(object_key, file.stream, "application/pdf")
-
-            add_document(
+            new_version, error_message = _save_official_version_with_cleanup(
                 int(exam_id),
                 document_type,
-                object_key
+                file,
             )
+            if error_message:
+                flash(error_message)
+                return redirect(url_for("upload"))
 
-            flash("Document uploaded successfully!")
+            flash(f"Version {new_version} uploaded successfully!")
 
         except Exception as e:
             app.logger.exception("Exam document upload failed: %s", e)
@@ -576,6 +785,8 @@ def upload():
 
 
 @app.route("/reports")
+@login_required
+@admin_required
 def reports():
     connection = get_db_connection()
 
@@ -622,6 +833,575 @@ def reports():
         "reports.html",
         reports=reports
     )
+
+
+@app.route("/admin/subjects", methods=["GET", "POST"])
+@login_required
+@admin_required
+def admin_subjects():
+    if request.method == "POST":
+        subject_name = request.form.get("subject_name", "").strip()
+        subject_code = request.form.get("subject_code", "").strip().upper()
+        semester_raw = request.form.get("semester", "").strip()
+
+        if not subject_name or not subject_code or not semester_raw:
+            flash("Subject name, subject code, and semester are required.")
+            return redirect(url_for("admin_subjects"))
+
+        try:
+            semester = int(semester_raw)
+            if semester < 1:
+                raise ValueError
+        except ValueError:
+            flash("Semester must be a positive number.")
+            return redirect(url_for("admin_subjects"))
+
+        if subject_code_exists(subject_code):
+            flash("A subject with that subject code already exists.")
+            return redirect(url_for("admin_subjects"))
+
+        add_subject(subject_name, subject_code, semester)
+        flash("Subject added successfully.")
+        return redirect(url_for("admin_subjects"))
+
+    subjects = list_subjects_with_counts()
+    return render_template("admin_subjects.html", subjects=subjects)
+
+
+@app.route("/admin/subjects/<int:subject_id>/edit", methods=["POST"])
+@login_required
+@admin_required
+def edit_subject(subject_id):
+    if get_subject(subject_id) is None:
+        abort(404)
+
+    subject_name = request.form.get("subject_name", "").strip()
+    subject_code = request.form.get("subject_code", "").strip().upper()
+    semester_raw = request.form.get("semester", "").strip()
+
+    if not subject_name or not subject_code or not semester_raw:
+        flash("Subject name, subject code, and semester are required.")
+        return redirect(url_for("admin_subjects"))
+
+    try:
+        semester = int(semester_raw)
+        if semester < 1:
+            raise ValueError
+    except ValueError:
+        flash("Semester must be a positive number.")
+        return redirect(url_for("admin_subjects"))
+
+    if subject_code_exists(subject_code, exclude_subject_id=subject_id):
+        flash("Another subject already uses that subject code.")
+        return redirect(url_for("admin_subjects"))
+
+    update_subject(subject_id, subject_name, subject_code, semester)
+    flash("Subject updated successfully.")
+    return redirect(url_for("admin_subjects"))
+
+
+@app.route("/admin/subjects/<int:subject_id>/delete", methods=["POST"])
+@login_required
+@admin_required
+def delete_subject(subject_id):
+    if get_subject(subject_id) is None:
+        abort(404)
+    _, message = delete_subject_if_unused(subject_id)
+    flash(message)
+    return redirect(url_for("admin_subjects"))
+
+
+@app.route("/admin/exams", methods=["GET", "POST"])
+@login_required
+@admin_required
+def admin_exams():
+    if request.method == "POST":
+        subject_id_raw = request.form.get("subject_id", "").strip()
+        exam_name = request.form.get("exam_name", "").strip()
+        exam_date = request.form.get("exam_date", "").strip()
+        set_name = request.form.get("set_name", "").strip()
+        academic_year = request.form.get("academic_year", "").strip()
+
+        if not subject_id_raw or not exam_name:
+            flash("Subject and exam name are required.")
+            return redirect(url_for("admin_exams"))
+
+        try:
+            subject_id = int(subject_id_raw)
+        except ValueError:
+            flash("Please select a valid subject.")
+            return redirect(url_for("admin_exams"))
+
+        if get_subject(subject_id) is None:
+            flash("Please select a valid subject.")
+            return redirect(url_for("admin_exams"))
+
+        add_exam(subject_id, exam_name, exam_date, set_name, academic_year)
+        flash("Exam added successfully.")
+        return redirect(url_for("admin_exams"))
+
+    subjects = list_subjects_with_counts()
+    exams = list_exams_with_counts()
+    return render_template("admin_exams.html", subjects=subjects, exams=exams)
+
+
+@app.route("/admin/exams/<int:exam_id>/edit", methods=["POST"])
+@login_required
+@admin_required
+def edit_exam(exam_id):
+    if get_exam(exam_id) is None:
+        abort(404)
+
+    subject_id_raw = request.form.get("subject_id", "").strip()
+    exam_name = request.form.get("exam_name", "").strip()
+    exam_date = request.form.get("exam_date", "").strip()
+    set_name = request.form.get("set_name", "").strip()
+    academic_year = request.form.get("academic_year", "").strip()
+
+    if not subject_id_raw or not exam_name:
+        flash("Subject and exam name are required.")
+        return redirect(url_for("admin_exams"))
+
+    try:
+        subject_id = int(subject_id_raw)
+    except ValueError:
+        flash("Please select a valid subject.")
+        return redirect(url_for("admin_exams"))
+
+    if get_subject(subject_id) is None:
+        flash("Please select a valid subject.")
+        return redirect(url_for("admin_exams"))
+
+    update_exam(exam_id, subject_id, exam_name, exam_date, set_name, academic_year)
+    flash("Exam updated successfully.")
+    return redirect(url_for("admin_exams"))
+
+
+@app.route("/admin/exams/<int:exam_id>/delete", methods=["POST"])
+@login_required
+@admin_required
+def delete_exam(exam_id):
+    if get_exam(exam_id) is None:
+        abort(404)
+    _, message = delete_exam_if_unused(exam_id)
+    flash(message)
+    return redirect(url_for("admin_exams"))
+
+
+@app.route("/admin/students", methods=["GET", "POST"])
+@login_required
+@admin_required
+def admin_students():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        if not name or not email or not password:
+            flash("Name, email, and password are required.")
+            return redirect(url_for("admin_students"))
+
+        if len(password) < 8:
+            flash("Student password must be at least 8 characters long.")
+            return redirect(url_for("admin_students"))
+
+        if get_user_by_email(email) is not None:
+            flash("An account with that email already exists.")
+            return redirect(url_for("admin_students"))
+
+        create_user(name, email, password, role="student", account_status="active")
+        flash(f"Student account created for {email}.")
+        return redirect(url_for("admin_students"))
+
+    students = list_students()
+    return render_template("admin_students.html", students=students)
+
+
+@app.route("/admin/students/<int:user_id>/toggle-status", methods=["POST"])
+@login_required
+@admin_required
+def toggle_student_account(user_id):
+    new_status = toggle_student_status(user_id)
+    if new_status is None:
+        abort(404)
+    flash(f"Student account is now {new_status}.")
+    return redirect(url_for("admin_students"))
+
+
+@app.route("/admin/students/<int:user_id>/reset-password", methods=["POST"])
+@login_required
+@admin_required
+def reset_student_account_password(user_id):
+    new_password = request.form.get("new_password", "")
+    if len(new_password) < 8:
+        flash("New password must be at least 8 characters long.")
+        return redirect(url_for("admin_students"))
+
+    if not reset_student_password(user_id, new_password):
+        abort(404)
+    flash("Student password updated.")
+    return redirect(url_for("admin_students"))
+
+
+@app.route("/admin/documents")
+@login_required
+@admin_required
+def admin_documents():
+    documents = list_official_documents()
+    return render_template("admin_documents.html", documents=documents)
+
+
+@app.route("/admin/documents/<int:document_id>/edit", methods=["GET", "POST"])
+@login_required
+@admin_required
+def edit_official_document(document_id):
+    document = get_official_document(document_id)
+    if document is None:
+        abort(404)
+
+    exams = list_exams_with_counts()
+
+    if request.method == "POST":
+        exam_id_raw = request.form.get("exam_id", "").strip()
+        document_type = request.form.get("document_type", "").strip()
+        replacement_file = request.files.get("file")
+
+        if document_type not in ("QP", "ANSWER_KEY"):
+            flash("Invalid document type.")
+            return redirect(url_for("edit_official_document", document_id=document_id))
+
+        try:
+            new_exam_id = int(exam_id_raw)
+        except ValueError:
+            flash("Please select a valid exam.")
+            return redirect(url_for("edit_official_document", document_id=document_id))
+
+        if get_exam(new_exam_id) is None:
+            flash("Please select a valid exam.")
+            return redirect(url_for("edit_official_document", document_id=document_id))
+
+        # If a replacement PDF is provided, create a new version and preserve old versions.
+        if replacement_file and replacement_file.filename:
+            try:
+                new_version, error_message = _save_official_version_with_cleanup(
+                    new_exam_id,
+                    document_type,
+                    replacement_file,
+                )
+                if error_message:
+                    flash(error_message)
+                    return redirect(url_for("edit_official_document", document_id=document_id))
+                flash(f"New version (Version {new_version}) uploaded; previous versions preserved.")
+                return redirect(url_for("document_history", exam_id=new_exam_id, document_type=document_type))
+            except Exception as exc:
+                app.logger.exception("Official document replacement failed: %s", exc)
+                flash("Replacement upload failed. Please try again.")
+                return redirect(url_for("edit_official_document", document_id=document_id))
+
+        update_official_document_metadata(document_id, new_exam_id, document_type)
+        flash("Official document metadata updated.")
+        return redirect(url_for("admin_documents"))
+
+    return render_template("admin_edit_document.html", document=document, exams=exams)
+
+
+@app.route("/admin/documents/<int:document_id>/delete-version", methods=["POST"])
+@login_required
+@admin_required
+def delete_official_version(document_id):
+    document = get_official_document(document_id)
+    if document is None:
+        abort(404)
+
+    file_path = document["file_path"]
+    try:
+        # Delete storage object first (False means 404/already missing, safe to proceed).
+        delete_object(file_path)
+    except Exception as exc:
+        app.logger.exception("Failed deleting storage object for version %s: %s", document_id, exc)
+        flash("Could not delete the PDF from storage. The database record was preserved.")
+        if request.form.get("next", "") == "history":
+            return redirect(
+                url_for(
+                    "document_history",
+                    exam_id=document["exam_id"],
+                    document_type=document["document_type"],
+                )
+            )
+        return redirect(url_for("admin_documents"))
+
+    delete_official_document_version(document_id)
+    flash(f"Deleted Version {document['version']} only.")
+
+    next_target = request.form.get("next", "")
+    if next_target == "history":
+        connection = get_db_connection()
+        remaining = connection.execute(
+            "SELECT COUNT(*) AS total FROM documents WHERE exam_id = ? AND document_type = ?",
+            (document["exam_id"], document["document_type"]),
+        ).fetchone()["total"]
+        connection.close()
+        if remaining > 0:
+            return redirect(
+                url_for(
+                    "document_history",
+                    exam_id=document["exam_id"],
+                    document_type=document["document_type"],
+                )
+            )
+    return redirect(url_for("admin_documents"))
+
+
+@app.route("/admin/documents/<int:exam_id>/<document_type>/delete-history", methods=["POST"])
+@login_required
+@admin_required
+def delete_official_history(exam_id, document_type):
+    if document_type not in ("QP", "ANSWER_KEY"):
+        abort(404)
+
+    versions = list_official_document_versions(exam_id, document_type)
+    if not versions:
+        abort(404)
+
+    deleted_ids = []
+    failed_versions = []
+    for row in versions:
+        try:
+            # False indicates 404/not found in storage and is safe to clean up in DB.
+            delete_object(row["file_path"])
+            deleted_ids.append(row["document_id"])
+        except Exception as exc:
+            app.logger.exception(
+                "Failed deleting storage object %s (version %s): %s",
+                row["file_path"],
+                row["version"],
+                exc,
+            )
+            failed_versions.append(row["version"])
+
+    if deleted_ids:
+        delete_official_document_versions_by_ids(deleted_ids)
+
+    if not failed_versions:
+        flash(f"Deleted entire document history ({len(deleted_ids)} version(s)).")
+    elif deleted_ids:
+        failed_label = ", ".join(str(v) for v in failed_versions)
+        flash(
+            f"Partially deleted document history: removed {len(deleted_ids)} version(s), "
+            f"but storage deletion failed for version(s) {failed_label}; their database records were preserved."
+        )
+    else:
+        flash("Could not delete document history from storage. All database records were preserved.")
+
+    return redirect(url_for("admin_documents"))
+
+
+@app.route("/personal")
+@login_required
+@student_required
+def personal_documents():
+    user_id = g.current_user["user_id"]
+    title = request.args.get("title", "").strip()
+    subject = request.args.get("subject", "").strip()
+    semester = request.args.get("semester", "").strip()
+    category = request.args.get("category", "").strip()
+    upload_date = request.args.get("upload_date", "").strip()
+    keyword = request.args.get("keyword", "").strip()
+
+    documents = list_personal_documents_for_user(
+        user_id,
+        title=title,
+        subject=subject,
+        semester=semester,
+        category=category,
+        upload_date=upload_date,
+        keyword=keyword,
+    )
+    subjects, semesters = get_personal_filter_options(user_id)
+    total_count = count_personal_documents(user_id)
+
+    return render_template(
+        "personal_documents.html",
+        documents=documents,
+        subjects=subjects,
+        semesters=semesters,
+        categories=PERSONAL_CATEGORIES,
+        total_count=total_count,
+    )
+
+
+@app.route("/personal/upload", methods=["GET", "POST"])
+@login_required
+@student_required
+def personal_upload():
+    user_id = g.current_user["user_id"]
+
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        subject = request.form.get("subject", "").strip()
+        semester_raw = request.form.get("semester", "").strip()
+        category = request.form.get("category", "").strip()
+        description = request.form.get("description", "").strip()
+        file = request.files.get("file")
+
+        if not title or not subject or not category:
+            flash("Title, subject, and category are required.")
+            return redirect(url_for("personal_upload"))
+
+        if category not in PERSONAL_CATEGORIES:
+            flash("Please choose a valid category.")
+            return redirect(url_for("personal_upload"))
+
+        semester = None
+        if semester_raw:
+            try:
+                semester = int(semester_raw)
+                if semester < 1:
+                    raise ValueError
+            except ValueError:
+                flash("Semester must be a positive number.")
+                return redirect(url_for("personal_upload"))
+
+        filename, file_size, error_message = _validate_pdf_upload(file)
+        if error_message:
+            flash(error_message)
+            return redirect(url_for("personal_upload"))
+
+        object_key = f"students/{user_id}/personal/{uuid4().hex}_{filename}"
+        try:
+            save_object(object_key, file.stream, "application/pdf")
+        except Exception as exc:
+            app.logger.exception("Personal PDF storage upload failed: %s", exc)
+            flash("Upload failed. Please try again.")
+            return redirect(url_for("personal_upload"))
+
+        try:
+            add_personal_document(
+                user_id=user_id,
+                title=title,
+                subject=subject,
+                semester=semester,
+                category=category,
+                description=description,
+                original_filename=filename,
+                object_key=object_key,
+                file_size=file_size,
+                content_type="application/pdf",
+            )
+        except Exception as exc:
+            app.logger.exception("Personal PDF database insert failed: %s", exc)
+            try:
+                delete_object(object_key)
+            except Exception:
+                app.logger.exception("Failed cleaning up storage object %s after DB error", object_key)
+            flash("Upload failed. Please try again.")
+            return redirect(url_for("personal_upload"))
+
+        flash("Personal PDF uploaded to your private library.")
+        return redirect(url_for("personal_documents"))
+
+    return render_template("personal_upload.html", categories=PERSONAL_CATEGORIES)
+
+
+@app.route("/personal/<int:personal_document_id>")
+@login_required
+@student_required
+def open_personal_document(personal_document_id):
+    doc = get_personal_document_for_user(personal_document_id, g.current_user["user_id"])
+    if doc is None:
+        abort(404)
+
+    file_bytes = read_object(doc["object_key"])
+    if file_bytes is None:
+        abort(404)
+
+    return send_file(
+        io.BytesIO(file_bytes),
+        mimetype=doc["content_type"] or "application/pdf",
+        download_name=doc["original_filename"],
+        as_attachment=False,
+    )
+
+
+@app.route("/personal/<int:personal_document_id>/download")
+@login_required
+@student_required
+def download_personal_document(personal_document_id):
+    doc = get_personal_document_for_user(personal_document_id, g.current_user["user_id"])
+    if doc is None:
+        abort(404)
+
+    file_bytes = read_object(doc["object_key"])
+    if file_bytes is None:
+        abort(404)
+
+    return send_file(
+        io.BytesIO(file_bytes),
+        mimetype=doc["content_type"] or "application/pdf",
+        download_name=doc["original_filename"],
+        as_attachment=True,
+    )
+
+
+@app.route("/personal/<int:personal_document_id>/delete", methods=["POST"])
+@login_required
+@student_required
+def delete_personal_document(personal_document_id):
+    user_id = g.current_user["user_id"]
+    doc = get_personal_document_for_user(personal_document_id, user_id)
+    if doc is None:
+        abort(404)
+
+    # Keep a temporary backup in case DB deletion fails after storage deletion.
+    backup_bytes = None
+    try:
+        backup_bytes = read_object(doc["object_key"])
+    except Exception as exc:
+        app.logger.warning(
+            "Could not buffer personal PDF %s before delete: %s",
+            doc["object_key"],
+            exc,
+        )
+
+    try:
+        delete_object(doc["object_key"])
+    except Exception as exc:
+        app.logger.exception("Personal PDF storage delete failed for %s: %s", personal_document_id, exc)
+        flash("Could not delete the PDF from storage. Your record was preserved.")
+        return redirect(url_for("personal_documents"))
+
+    try:
+        delete_personal_document_for_user(personal_document_id, user_id)
+    except Exception as exc:
+        app.logger.exception(
+            "Personal PDF database delete failed for %s after removing storage object %s: %s",
+            personal_document_id,
+            doc["object_key"],
+            exc,
+        )
+        if backup_bytes is not None:
+            try:
+                save_object(
+                    doc["object_key"],
+                    io.BytesIO(backup_bytes),
+                    doc["content_type"] or "application/pdf",
+                )
+                flash("Could not delete the database record. Your PDF was restored so your library stays consistent.")
+                return redirect(url_for("personal_documents"))
+            except Exception as restore_exc:
+                app.logger.exception(
+                    "CRITICAL: Failed restoring personal PDF %s after DB delete error: %s",
+                    doc["object_key"],
+                    restore_exc,
+                )
+                flash("Database error occurred after removing the file from storage. Please retry deletion or contact support.")
+                return redirect(url_for("personal_documents"))
+
+        flash("Could not remove the database record. Please retry deletion.")
+        return redirect(url_for("personal_documents"))
+
+    flash("Personal PDF deleted.")
+    return redirect(url_for("personal_documents"))
 
 if __name__ == "__main__":
     app.run(debug=(not CLOUD_MODE and os.environ.get("APP_ENV") != "production"))

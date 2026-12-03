@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Student Accounts - QP Vault{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h2>Student Accounts</h2>
+        <p>Create student accounts, enable or disable access, and reset student passwords.</p>
+    </div>
+</div>
+
+{% with messages = get_flashed_messages() %}
+    {% for message in messages %}
+        <div class="alert alert-info" role="status">{{ message }}</div>
+    {% endfor %}
+{% endwith %}
+
+<div class="row g-4">
+    <div class="col-12 col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="mb-3">Create Student Account</h5>
+                <form method="POST" action="{{ url_for('admin_students') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="student_name" class="form-label">Full Name</label>
+                        <input id="student_name" name="name" type="text" class="form-control" placeholder="e.g. Priya Sharma" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="student_email" class="form-label">Email Address</label>
+                        <input id="student_email" name="email" type="email" class="form-control" placeholder="student@college.edu" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="student_password" class="form-label">Initial Password</label>
+                        <input id="student_password" name="password" type="password" minlength="8" class="form-control" placeholder="At least 8 characters" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-person-plus"></i> Create Student Account
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        <div class="card table-card">
+            <div class="table-responsive">
+                <table class="table table-modern">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Status</th>
+                            <th>Reset Password</th>
+                            <th>Access</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for student in students %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ student.name }}</div>
+                                <div class="small text-muted">{{ student.email }}</div>
+                            </td>
+                            <td>
+                                {% if student.account_status == 'active' %}
+                                    <span class="pill pill-success">Active</span>
+                                {% else %}
+                                    <span class="pill pill-danger">Disabled</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <form method="POST" action="{{ url_for('reset_student_account_password', user_id=student.user_id) }}" class="d-flex gap-2">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="password" name="new_password" minlength="8" class="form-control form-control-sm" placeholder="New password (8+)" aria-label="New password" required>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">Reset</button>
+                                </form>
+                            </td>
+                            <td>
+                                <form method="POST" action="{{ url_for('toggle_student_account', user_id=student.user_id) }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    {% if student.account_status == 'active' %}
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Disable</button>
+                                    {% else %}
+                                        <button type="submit" class="btn btn-outline-primary btn-sm">Activate</button>
+                                    {% endif %}
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-4">No student accounts created yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
