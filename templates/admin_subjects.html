@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Subjects - QP Vault{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h2>Manage Subjects</h2>
+        <p>Add, edit, or safely remove subjects without linked exams or documents.</p>
+    </div>
+    <a href="{{ url_for('admin_exams') }}" class="btn btn-secondary">
+        <i class="bi bi-calendar-event"></i> Manage Exams
+    </a>
+</div>
+
+{% with messages = get_flashed_messages() %}
+    {% for message in messages %}
+        <div class="alert alert-info" role="status">{{ message }}</div>
+    {% endfor %}
+{% endwith %}
+
+<div class="row g-4">
+    <div class="col-12 col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="mb-3">Add Subject</h5>
+                <form method="POST" action="{{ url_for('admin_subjects') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="subject_name" class="form-label">Subject Name</label>
+                        <input id="subject_name" name="subject_name" type="text" class="form-control" placeholder="e.g. Mathematics" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="subject_code" class="form-label">Subject Code</label>
+                        <input id="subject_code" name="subject_code" type="text" class="form-control" placeholder="e.g. MAT101" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="semester" class="form-label">Semester</label>
+                        <input id="semester" name="semester" type="number" min="1" max="12" class="form-control" value="1" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-plus-circle"></i> Add Subject
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        <div class="card table-card">
+            <div class="table-responsive">
+                <table class="table table-modern">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Code</th>
+                            <th>Sem</th>
+                            <th>Usage</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for subject in subjects %}
+                        <tr>
+                            <td colspan="5" class="p-3">
+                                <form method="POST" action="{{ url_for('edit_subject', subject_id=subject.subject_id) }}" class="row g-2 align-items-center">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <div class="col-12 col-md-4">
+                                        <input type="text" name="subject_name" class="form-control form-control-sm" value="{{ subject.subject_name }}" aria-label="Subject name" required>
+                                    </div>
+                                    <div class="col-6 col-md-2">
+                                        <input type="text" name="subject_code" class="form-control form-control-sm" value="{{ subject.subject_code }}" aria-label="Subject code" required>
+                                    </div>
+                                    <div class="col-6 col-md-2">
+                                        <input type="number" name="semester" min="1" max="12" class="form-control form-control-sm" value="{{ subject.semester }}" aria-label="Semester" required>
+                                    </div>
+                                    <div class="col-12 col-md-2 small text-muted">
+                                        {{ subject.exam_count }} exam{{ '' if subject.exam_count == 1 else 's' }} · {{ subject.document_count }} doc{{ '' if subject.document_count == 1 else 's' }}
+                                    </div>
+                                    <div class="col-12 col-md-2 d-flex gap-1 justify-content-md-end">
+                                        <button type="submit" class="btn btn-outline-primary btn-sm">Save</button>
+                                    </div>
+                                </form>
+                                <div class="mt-2 d-flex justify-content-end">
+                                    <form method="POST" action="{{ url_for('delete_subject', subject_id=subject.subject_id) }}">
+                                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit"
+                                                class="btn btn-outline-danger btn-sm"
+                                                {% if subject.exam_count > 0 or subject.document_count > 0 %}title="Has linked exams or documents"{% endif %}>
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No subjects added yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

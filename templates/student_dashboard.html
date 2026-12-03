@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Student Dashboard - QP Vault{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h1>Student Dashboard</h1>
+        <p>Welcome, {{ current_user.name }}. Access official exam documents and your private personal PDFs.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('search') }}" class="btn btn-secondary">
+            <i class="bi bi-search"></i> Search Official Documents
+        </a>
+        <a href="{{ url_for('personal_upload') }}" class="btn btn-primary">
+            <i class="bi bi-cloud-arrow-up"></i> Upload Personal PDF
+        </a>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 g-lg-4 mb-4">
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon blue"><i class="bi bi-file-earmark-text"></i></div>
+            <div>
+                <p class="stat-label">Official Question Papers</p>
+                <p class="stat-value">{{ total_qp }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon green"><i class="bi bi-patch-check"></i></div>
+            <div>
+                <p class="stat-label">Official Answer Keys</p>
+                <p class="stat-value">{{ total_answer_keys }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon info"><i class="bi bi-book"></i></div>
+            <div>
+                <p class="stat-label">Subjects Available</p>
+                <p class="stat-value">{{ total_subjects }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card stat-card">
+            <div class="stat-icon amber"><i class="bi bi-folder-lock"></i></div>
+            <div>
+                <p class="stat-label">My Personal Documents</p>
+                <p class="stat-value">{{ total_personal_docs }}</p>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Library 1: Official Documents -->
+<h5 class="mb-3">Official Documents (Faculty Library)</h5>
+<div class="row g-3 g-lg-4 mb-4">
+
+    <div class="col-12 col-md-4">
+        <a href="{{ url_for('question_papers') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon mb-3"><i class="bi bi-file-earmark-text"></i></div>
+                <h5 class="card-title mb-1">Official Question Papers</h5>
+                <p class="text-muted mb-0">Open official question papers and view version history.</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <a href="{{ url_for('answer_keys') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon green mb-3"><i class="bi bi-patch-check"></i></div>
+                <h5 class="card-title mb-1">Official Answer Keys</h5>
+                <p class="text-muted mb-0">View official faculty-uploaded answer keys.</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <a href="{{ url_for('search') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon mb-3"><i class="bi bi-search"></i></div>
+                <h5 class="card-title mb-1">Search Official Docs</h5>
+                <p class="text-muted mb-0">Filter by subject, semester, exam, academic year, or set.</p>
+            </div>
+        </a>
+    </div>
+
+</div>
+
+<!-- Library 2: My Personal Documents -->
+<h5 class="mb-3">My Personal Documents (Private)</h5>
+<div class="row g-3 g-lg-4">
+
+    <div class="col-12 col-md-6">
+        <a href="{{ url_for('personal_documents') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon mb-3"><i class="bi bi-folder-lock"></i></div>
+                <h5 class="card-title mb-1">Browse My Personal PDFs</h5>
+                <p class="text-muted mb-0">Search, filter, open, download, or delete your private study files.</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-md-6">
+        <a href="{{ url_for('personal_upload') }}" class="card doc-card text-decoration-none">
+            <div class="card-body">
+                <div class="doc-icon green mb-3"><i class="bi bi-cloud-arrow-up"></i></div>
+                <h5 class="card-title mb-1">Upload Personal PDF</h5>
+                <p class="text-muted mb-0">Upload notes, assignments, or practice PDFs immediately with no approval needed.</p>
+            </div>
+        </a>
+    </div>
+
+</div>
+
+{% endblock %}

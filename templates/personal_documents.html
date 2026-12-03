@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block title %}My Personal Documents - QP Vault{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h2>My Personal Documents</h2>
+        <p>{{ total_count }} private PDF{{ '' if total_count == 1 else 's' }} in your personal library. Only you can view, download, or delete these files.</p>
+    </div>
+    <a href="{{ url_for('personal_upload') }}" class="btn btn-primary">
+        <i class="bi bi-cloud-arrow-up"></i> Upload Personal PDF
+    </a>
+</div>
+
+{% with messages = get_flashed_messages() %}
+    {% for message in messages %}
+        <div class="alert alert-info" role="status">{{ message }}</div>
+    {% endfor %}
+{% endwith %}
+
+<!-- Personal Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="mb-3"><i class="bi bi-funnel me-2 text-primary"></i>Filter My Personal PDFs</h5>
+        <form method="GET" action="{{ url_for('personal_documents') }}">
+            <div class="row g-3">
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="title" class="form-label">Title or Filename</label>
+                    <input id="title" name="title" type="text" class="form-control"
+                           value="{{ request.args.get('title', '') }}"
+                           placeholder="e.g. Math Notes or notes.pdf">
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="subject" class="form-label">Subject</label>
+                    <input id="subject" name="subject" type="text" class="form-control" list="my-subjects"
+                           value="{{ request.args.get('subject', '') }}"
+                           placeholder="All Subjects">
+                    <datalist id="my-subjects">
+                        {% for item in subjects %}
+                        <option value="{{ item.subject }}">
+                        {% endfor %}
+                    </datalist>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="semester" class="form-label">Semester</label>
+                    <select id="semester" name="semester" class="form-select">
+                        <option value="">All Semesters</option>
+                        {% for item in semesters %}
+                        <option value="{{ item.semester }}"
+                                {% if request.args.get('semester', '') == item.semester|string %}selected{% endif %}>
+                            Semester {{ item.semester }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="category" class="form-label">Category</label>
+                    <select id="category" name="category" class="form-select">
+                        <option value="">All Categories</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat }}"
+                                {% if request.args.get('category', '') == cat %}selected{% endif %}>
+                            {{ cat }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="upload_date" class="form-label">Upload Date</label>
+                    <input id="upload_date" name="upload_date" type="date" class="form-control"
+                           value="{{ request.args.get('upload_date', '') }}">
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="keyword" class="form-label">Keyword</label>
+                    <input id="keyword" name="keyword" type="text" class="form-control"
+                           value="{{ request.args.get('keyword', '') }}"
+                           placeholder="Search title, subject, or description">
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search"></i> Search Personal PDFs
+                </button>
+                <a href="{{ url_for('personal_documents') }}" class="btn btn-secondary">
+                    <i class="bi bi-x-circle"></i> Clear Filters
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Personal PDF Results -->
+{% if documents %}
+<div class="row g-3 g-lg-4">
+    {% for doc in documents %}
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card doc-card">
+            <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                    <div class="d-flex align-items-start gap-3 min-w-0">
+                        <div class="doc-icon"><i class="bi bi-file-earmark-lock"></i></div>
+                        <div class="min-w-0">
+                            <h5 class="card-title mb-1 text-break">{{ doc.title }}</h5>
+                            <span class="pill pill-info">{{ doc.category }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <dl class="meta-grid">
+                    <div>
+                        <dt>Subject</dt>
+                        <dd>{{ doc.subject }}</dd>
+                    </div>
+                    <div>
+                        <dt>Semester</dt>
+                        <dd>{{ 'Semester ' ~ doc.semester if doc.semester else '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>File Name</dt>
+                        <dd class="text-break">{{ doc.original_filename }}</dd>
+                    </div>
+                    <div>
+                        <dt>Size</dt>
+                        <dd>
+                            {% if doc.file_size < 1024 * 1024 %}
+                                {{ "%.1f"|format(doc.file_size / 1024) }} KB
+                            {% else %}
+                                {{ "%.1f"|format(doc.file_size / (1024 * 1024)) }} MB
+                            {% endif %}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Uploaded</dt>
+                        <dd>{{ doc.uploaded_at }}</dd>
+                    </div>
+                </dl>
+
+                {% if doc.description %}
+                <p class="small text-muted mb-3">{{ doc.description }}</p>
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2 mt-auto">
+                    <a href="{{ url_for('open_personal_document', personal_document_id=doc.personal_document_id) }}"
+                       class="btn btn-primary btn-sm"
+                       target="_blank" rel="noopener">
+                        <i class="bi bi-file-earmark-pdf"></i> Open
+                    </a>
+                    <a href="{{ url_for('download_personal_document', personal_document_id=doc.personal_document_id) }}"
+                       class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-download"></i> Download
+                    </a>
+                    <form method="POST"
+                          action="{{ url_for('delete_personal_document', personal_document_id=doc.personal_document_id) }}"
+                          onsubmit="return confirm('Delete this personal PDF permanently?');">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-trash"></i> Delete
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <i class="bi bi-folder2-open"></i>
+    <h5>No personal PDFs found</h5>
+    <p class="mb-3">Upload your own notes, practice questions, or reference PDFs anytime—no faculty approval needed.</p>
+    <a href="{{ url_for('personal_upload') }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-cloud-arrow-up"></i> Upload Personal PDF
+    </a>
+</div>
+{% endif %}
+
+{% endblock %}

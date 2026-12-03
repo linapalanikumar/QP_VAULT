@@ -1,43 +1,84 @@
-
 {% extends "base.html" %}
 
 {% block title %}Question Papers - QP Vault{% endblock %}
 
 {% block content %}
 
-<h2 class="mb-4">Question Papers</h2>
+<div class="page-header">
+    <div>
+        <h2>Question Papers</h2>
+        <p>{{ papers|length }} document{{ '' if papers|length == 1 else 's' }} in the library.</p>
+    </div>
 
-<div class="row">
+    {% if current_user and current_user.role == 'admin' %}
+    <a href="{{ url_for('upload') }}" class="btn btn-secondary">
+        <i class="bi bi-cloud-arrow-up"></i> Upload
+    </a>
+    {% endif %}
+</div>
+
+<div class="row g-3 g-lg-4">
+
     {% for paper in papers %}
 
-    <div class="col-md-6 mb-3">
-        <div class="card shadow-sm">
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card doc-card">
             <div class="card-body">
 
-                <h5 class="card-title">
-                    {{ paper.subject_name }}
-                </h5>
+                <div class="d-flex align-items-start justify-content-between gap-2">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="doc-icon">
+                            <i class="bi bi-file-earmark-pdf"></i>
+                        </div>
 
-                <p class="card-text">
-                    <strong>Subject Code:</strong>
-                    {{ paper.subject_code }} <br>
+                        <div class="min-w-0">
+                            <h5 class="card-title mb-1">{{ paper.subject_name }}</h5>
+                            <span class="pill pill-info">{{ paper.subject_code }}</span>
+                        </div>
+                    </div>
+                    <span class="pill pill-info">v{{ paper.version }}</span>
+                </div>
 
-                    <strong>Exam:</strong>
-                    {{ paper.exam_name }} <br>
+                <dl class="meta-grid">
+                    <div>
+                        <dt>Exam</dt>
+                        <dd>{{ paper.exam_name }}</dd>
+                    </div>
 
-                    <strong>Exam Date:</strong>
-                    {{ paper.exam_date }} <br>
+                    <div>
+                        <dt>Exam Date</dt>
+                        <dd>{{ paper.exam_date }}</dd>
+                    </div>
 
-                    <strong>Set:</strong>
-                    {{ paper.set_name }}
-                </p>
+                    <div>
+                        <dt>Set</dt>
+                        <dd>{{ paper.set_name }}</dd>
+                    </div>
+                </dl>
 
-                <a href="{{ url_for('open_document', document_id=paper.document_id) }}"
-   class="btn btn-primary mt-3"
-   target="_blank">
-    <i class="bi bi-file-pdf"></i> Open Question Paper
-</a>
+                <div class="d-flex flex-wrap gap-2 mt-auto">
+                    <a href="{{ url_for('open_document', document_id=paper.document_id) }}"
+                       class="btn btn-primary"
+                       target="_blank"
+                       rel="noopener">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                        Open Question Paper
+                    </a>
 
+                    <a href="{{ url_for('document_history', exam_id=paper.exam_id, document_type='QP') }}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-clock-history"></i>
+                        Version History
+                    </a>
+
+                    {% if current_user and current_user.role == 'admin' %}
+                    <a href="{{ url_for('edit_official_document', document_id=paper.document_id) }}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-pencil"></i>
+                        Edit / Replace
+                    </a>
+                    {% endif %}
+                </div>
 
             </div>
         </div>
@@ -45,9 +86,23 @@
 
     {% else %}
 
-    <p>No question papers found.</p>
+    <div class="col-12">
+        <div class="empty-state">
+            <i class="bi bi-folder2-open"></i>
+            <h5>No question papers found</h5>
+            <p class="mb-3">Uploaded question papers will appear here.</p>
+
+            {% if current_user and current_user.role == 'admin' %}
+            <a href="{{ url_for('upload') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-cloud-arrow-up"></i>
+                Upload a Question Paper
+            </a>
+            {% endif %}
+        </div>
+    </div>
 
     {% endfor %}
+
 </div>
 
 {% endblock %}
