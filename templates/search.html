@@ -6,9 +6,14 @@
 
 <div class="page-header">
     <div>
-        <h2>Search Question Papers</h2>
-        <p>Find question papers and answer keys using filters.</p>
+        <h2>Search Official Documents</h2>
+        <p>Find official question papers and answer keys using filters.</p>
     </div>
+    {% if current_user and current_user.role == 'student' %}
+    <a href="{{ url_for('personal_documents') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-folder-lock"></i> Search My Personal PDFs
+    </a>
+    {% endif %}
 </div>
 
 <!-- Filters -->
@@ -143,11 +148,14 @@
                         </div>
                     </div>
 
-                    {% if item.document_type == "QP" %}
-                    <span class="pill pill-info">Question Paper</span>
-                    {% else %}
-                    <span class="pill pill-success">Answer Key</span>
-                    {% endif %}
+                    <div class="d-flex flex-wrap gap-1 justify-content-end">
+                        {% if item.document_type == "QP" %}
+                        <span class="pill pill-info">Question Paper</span>
+                        {% else %}
+                        <span class="pill pill-success">Answer Key</span>
+                        {% endif %}
+                        <span class="pill pill-info">v{{ item.version }}</span>
+                    </div>
                 </div>
 
                 <dl class="meta-grid">
@@ -173,23 +181,33 @@
                     </div>
                 </dl>
 
-                {% if item.document_type == "QP" %}
+                <div class="d-flex flex-wrap gap-2 mt-auto">
+                    {% if item.document_type == "QP" %}
+                        <a href="{{ url_for('open_document', document_id=item.document_id) }}"
+                           class="btn btn-primary"
+                           target="_blank" rel="noopener">
+                            <i class="bi bi-file-earmark-pdf"></i> Open Question Paper
+                        </a>
+                    {% else %}
+                        <a href="{{ url_for('open_document', document_id=item.document_id) }}"
+                           class="btn btn-success"
+                           target="_blank" rel="noopener">
+                            <i class="bi bi-file-earmark-pdf"></i> Open Answer Key
+                        </a>
+                    {% endif %}
 
-                    <a href="{{ url_for('open_document', document_id=item.document_id) }}"
-                       class="btn btn-primary mt-auto"
-                       target="_blank" rel="noopener">
-                        <i class="bi bi-file-earmark-pdf"></i> Open Question Paper
+                    <a href="{{ url_for('document_history', exam_id=item.exam_id, document_type=item.document_type) }}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-clock-history"></i> Version History
                     </a>
 
-                {% else %}
-
-                    <a href="{{ url_for('open_document', document_id=item.document_id) }}"
-                       class="btn btn-success mt-auto"
-                       target="_blank" rel="noopener">
-                        <i class="bi bi-file-earmark-pdf"></i> Open Answer Key
+                    {% if current_user and current_user.role == 'admin' %}
+                    <a href="{{ url_for('edit_official_document', document_id=item.document_id) }}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-pencil"></i> Edit / Replace
                     </a>
-
-                {% endif %}
+                    {% endif %}
+                </div>
 
             </div>
         </div>

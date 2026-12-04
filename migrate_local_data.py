@@ -1,5 +1,4 @@
-﻿
-"""Copy local QP Vault data and available files to Supabase."""
+"""Copy local QP Vault data and available files to configured Supabase cloud services."""
 
 import os
 import sqlite3
@@ -27,7 +26,7 @@ def local_path_from_legacy(value):
     return os.path.join(
         BASE_DIR,
         "uploads",
-        *value.lstrip("/").split("/")
+        *value.lstrip("/").split("/"),
     )
 
 
@@ -295,7 +294,10 @@ def main():
         print("\nMigration completed.")
 
     except Exception:
-        destination.rollback()
+        if hasattr(destination, "rollback"):
+            destination.rollback()
+        elif hasattr(destination, "connection"):
+            destination.connection.rollback()
         raise
 
     finally:

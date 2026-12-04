@@ -171,9 +171,6 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .sidebar-footer {
-    display: flex;
-    gap: .6rem;
-    align-items: flex-start;
     margin-top: 1rem;
     padding: .85rem;
     border-radius: var(--radius-sm);
@@ -465,6 +462,7 @@ input[type="file"].form-control:hover::file-selector-button { background: var(--
 .stat-icon.green { background: var(--green-50); color: var(--green-700); }
 .stat-icon.red   { background: var(--red-50);   color: var(--red-700); }
 .stat-icon.amber { background: var(--amber-50); color: var(--amber-700); }
+.stat-icon.info  { background: var(--blue-100); color: var(--navy-800); }
 
 .stat-label { color: var(--muted); font-size: .82rem; font-weight: 500; margin: 0; }
 .stat-value { font-size: 1.8rem; font-weight: 700; color: var(--navy-900); line-height: 1.15; margin: 0; }

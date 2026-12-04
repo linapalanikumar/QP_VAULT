@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block title %}My Drive - QP Vault{% endblock %}
 
@@ -11,9 +11,9 @@
     <div class="text-muted small">
         {{ total_files }} file{{ '' if total_files == 1 else 's' }} stored
         {% if total_bytes < 1024 * 1024 %}
-            ┬╖ {{ "%.1f"|format(total_bytes / 1024) }} KB shown
+            · {{ "%.1f"|format(total_bytes / 1024) }} KB shown
         {% else %}
-            ┬╖ {{ "%.1f"|format(total_bytes / (1024 * 1024)) }} MB shown
+            · {{ "%.1f"|format(total_bytes / (1024 * 1024)) }} MB shown
         {% endif %}
     </div>
 </div>
@@ -86,7 +86,7 @@
                         </table>
                     </div>
                 {% elif keyword %}
-                    <p class="text-muted mb-0">No files match ΓÇ£{{ keyword }}ΓÇ¥. Try another name.</p>
+                    <p class="text-muted mb-0">No files match “{{ keyword }}”. Try another name.</p>
                 {% else %}
                     <p class="text-muted mb-0">No files yet. Choose a file and upload it to get started.</p>
                 {% endif %}

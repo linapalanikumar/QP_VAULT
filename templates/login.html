@@ -1,14 +1,20 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block title %}Sign in - QP Vault{% endblock %}
 
-{% block content %}
+{% block auth_content %}
 <div class="row justify-content-center mt-5">
     <div class="col-sm-10 col-md-6 col-lg-4">
         <div class="card shadow-sm">
             <div class="card-body p-4">
-                <h1 class="h3 mb-3">Sign in to QP Vault</h1>
-                <p class="text-muted">Enter the project password to open your private library.</p>
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <span class="brand-mark"><i class="bi bi-safe2-fill"></i></span>
+                    <div>
+                        <h1 class="h4 mb-0">QP Vault</h1>
+                        <small class="text-muted">Academic Paper Portal</small>
+                    </div>
+                </div>
+                <p class="text-muted small mb-3">Sign in with your Faculty/Admin or Student account.</p>
                 {% with messages = get_flashed_messages() %}
                     {% for message in messages %}
                         <div class="alert alert-warning" role="alert">{{ message }}</div>
@@ -16,8 +22,27 @@
                 {% endwith %}
                 <form method="post" action="{{ url_for('login') }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <label for="password" class="form-label">Project password</label>
-                    <input id="password" class="form-control mb-3" type="password" name="password" autocomplete="current-password" required autofocus>
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email address</label>
+                        <input id="email"
+                               class="form-control"
+                               type="email"
+                               name="email"
+                               value="{{ entered_email or '' }}"
+                               autocomplete="email"
+                               placeholder="you@example.com"
+                               required
+                               autofocus>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input id="password"
+                               class="form-control"
+                               type="password"
+                               name="password"
+                               autocomplete="current-password"
+                               required>
+                    </div>
                     <button class="btn btn-primary w-100" type="submit">Sign in</button>
                 </form>
             </div>

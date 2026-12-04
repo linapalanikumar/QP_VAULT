@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Official Documents - QP Vault{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <div>
+        <h2>Manage Official Documents</h2>
+        <p>Edit metadata, replace PDFs by creating a new version, or manage version history.</p>
+    </div>
+    <a href="{{ url_for('upload') }}" class="btn btn-primary">
+        <i class="bi bi-cloud-arrow-up"></i> Upload New Document
+    </a>
+</div>
+
+{% with messages = get_flashed_messages() %}
+    {% for message in messages %}
+        <div class="alert alert-info" role="status">{{ message }}</div>
+    {% endfor %}
+{% endwith %}
+
+{% if documents %}
+<div class="card table-card">
+    <div class="table-responsive">
+        <table class="table table-modern">
+            <thead>
+                <tr>
+                    <th>Subject</th>
+                    <th>Exam</th>
+                    <th>Type</th>
+                    <th>Latest</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for doc in documents %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ doc.subject_name }}</div>
+                        <span class="pill pill-info">{{ doc.subject_code }}</span>
+                    </td>
+                    <td>
+                        <div>{{ doc.exam_name }}</div>
+                        <div class="small text-muted">{{ doc.exam_date }} · {{ doc.set_name }}</div>
+                    </td>
+                    <td>
+                        {% if doc.document_type == 'QP' %}
+                            <span class="pill pill-info">Question Paper</span>
+                        {% else %}
+                            <span class="pill pill-success">Answer Key</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="fw-semibold">v{{ doc.version }}</span>
+                        <div class="small text-muted">{{ doc.version_count }} version{{ '' if doc.version_count == 1 else 's' }}</div>
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{{ url_for('open_document', document_id=doc.document_id) }}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">Open</a>
+                            <a href="{{ url_for('edit_official_document', document_id=doc.document_id) }}" class="btn btn-outline-secondary btn-sm">Edit / Replace</a>
+                            <a href="{{ url_for('document_history', exam_id=doc.exam_id, document_type=doc.document_type) }}" class="btn btn-outline-secondary btn-sm">History</a>
+                            <form method="POST" action="{{ url_for('delete_official_version', document_id=doc.document_id) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Delete v{{ doc.version }} Only</button>
+                            </form>
+                            <form method="POST"
+                                  action="{{ url_for('delete_official_history', exam_id=doc.exam_id, document_type=doc.document_type) }}"
+                                  onsubmit="return confirm('Delete ENTIRE history ({{ doc.version_count }} version(s)) for this document?');">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Delete Entire History</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="empty-state">
+    <i class="bi bi-folder2-open"></i>
+    <h5>No official documents yet</h5>
+    <p class="mb-3">Upload a question paper or answer key to manage it here.</p>
+    <a href="{{ url_for('upload') }}" class="btn btn-primary btn-sm">Upload Official Document</a>
+</div>
+{% endif %}
+
+{% endblock %}

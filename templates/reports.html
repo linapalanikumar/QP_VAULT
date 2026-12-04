@@ -7,16 +7,18 @@
 <div class="page-header">
     <div>
         <h2>Document Status Reports</h2>
-        <p>Check which question papers and answer keys are available.</p>
+        <p>Check which official question papers and answer keys are available.</p>
     </div>
+    {% if current_user and current_user.role == 'admin' %}
     <a href="{{ url_for('upload') }}" class="btn btn-primary">
         <i class="bi bi-cloud-arrow-up"></i> Upload Missing
     </a>
+    {% endif %}
 </div>
 
 {% if reports %}
 
-    {# Summary counts, calculated from the existing reports data #}
+    {# Summary counts, calculated from the existing official reports data #}
     {% set ns = namespace(complete=0, partial=0, none=0) %}
     {% for item in reports %}
         {% if item.has_qp and item.has_answer_key %}
@@ -71,6 +73,7 @@
                         <th>Subject</th>
                         <th>Exam</th>
                         <th>Date</th>
+                        <th>Academic Year</th>
                         <th>Set</th>
                         <th>Question Paper</th>
                         <th>Answer Key</th>
@@ -90,6 +93,8 @@
                         <td>{{ item.exam_name }}</td>
 
                         <td class="text-nowrap">{{ item.exam_date }}</td>
+
+                        <td class="text-nowrap">{{ item.academic_year }}</td>
 
                         <td>{{ item.set_name }}</td>
 

@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}Upload - QP Vault{% endblock %}
@@ -7,8 +6,8 @@
 
 <div class="page-header">
     <div>
-        <h2>Upload Documents</h2>
-        <p>Upload question papers and answer keys.</p>
+        <h2>Upload Official Documents</h2>
+        <p>Upload official question papers and answer keys (Faculty/Admin only).</p>
     </div>
 </div>
 
@@ -20,7 +19,7 @@
 
                 <h5 class="mb-3">
                     <i class="bi bi-cloud-arrow-up me-2 text-primary"></i>
-                    Document Upload Form
+                    Official Document Upload Form
                 </h5>
 
                 {% with messages = get_flashed_messages() %}
@@ -40,19 +39,19 @@
                 {% endwith %}
 
                 <form method="POST"
-      action="{{ url_for('upload') }}"
-      enctype="multipart/form-data"
-      id="uploadForm">
+                      action="{{ url_for('upload') }}"
+                      enctype="multipart/form-data"
+                      id="uploadForm">
 
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 
                     <div class="mb-3">
                         <label for="exam_id" class="form-label">Select Exam</label>
                         <select name="exam_id" id="exam_id" class="form-select" required>
                             <option value="">Choose an Exam</option>
                             {% for exam in exams %}
-                            <option value="{{ exam['exam_id'] }}">
-                                {{ exam['subject_name'] }} - {{ exam['exam_name'] }} - {{ exam['exam_date'] }}
+                            <option value="{{ exam.exam_id }}">
+                                {{ exam.subject_name }} - {{ exam.exam_name }} - {{ exam.exam_date }}
                             </option>
                             {% endfor %}
                         </select>
@@ -75,7 +74,7 @@
                                class="form-control"
                                accept=".pdf,application/pdf"
                                required>
-                        <div class="form-text">Only PDF files are allowed.</div>
+                        <div class="form-text">Only PDF files up to 20 MB are allowed.</div>
                     </div>
 
                     <div class="d-flex flex-wrap gap-2">
@@ -123,7 +122,7 @@
                         <div class="doc-icon green"><i class="bi bi-files"></i></div>
                         <div>
                             <strong>Version history</strong>
-                            <div class="text-muted small">New uploads are saved as document versions.</div>
+                            <div class="text-muted small">New uploads are saved as official document versions.</div>
                         </div>
                     </li>
                 </ul>
